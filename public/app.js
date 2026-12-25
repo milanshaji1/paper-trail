@@ -17,6 +17,11 @@ const el = (tag, cls, html) => {
   if (html != null) n.innerHTML = html;
   return n;
 };
+// Show whether a button is on, by colour and to a screen reader.
+const setOn = (btn, on) => {
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", on);
+};
 
 const state = {
   data: null,
@@ -37,14 +42,14 @@ function sparkline(values, w = 64, h = 22, color) {
   const stepX = w / (values.length - 1);
   const pts = values.map((v, i) => `${(i * stepX).toFixed(1)},${(h - ((v - min) / range) * h).toFixed(1)}`);
   const stroke = color || (values[values.length - 1] >= values[0] ? "var(--up)" : "var(--down)");
-  return `<span class="spark"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}"/></svg></span>`;
+  return `<span class="spark"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}"/></svg></span>`;
 }
 
 /* ---------- conviction / entry helpers ---------- */
 function starRow(n, cls2 = "") {
   let h = "";
   for (let i = 1; i <= 5; i++) h += `<span class="star ${i <= n ? "on" : ""}">★</span>`;
-  return `<span class="stars ${cls2}">${h}</span>`;
+  return `<span class="stars ${cls2}" aria-hidden="true">${h}</span>`; // the rating is always beside it in words
 }
 const ENTRY_TONE = { BUY_NOW: "good", WAIT_PULLBACK: "warn", WAIT_BREAKOUT: "warn", WAIT_CONFIRM: "warn", AVOID: "bad", DCA: "warn" };
 function entryTag(entry) {
@@ -91,7 +96,7 @@ const alerts = {
 function alertBellUI() {
   const btn = $("#alerts-toggle");
   if (!btn) return;
-  btn.classList.toggle("active", alerts.enabled);
+  setOn(btn, alerts.enabled);
 }
 
 async function toggleAlerts() {
@@ -973,7 +978,7 @@ async function openDetail(symbol) {
       <div class="horizon-strip" id="horizon-strip">
         ${HORIZONS.map((h, i) => {
           const ho = d.outlook[h];
-          return `<button class="hz-pill ${i === 2 ? "active" : ""}" data-h="${h}">
+          return `<button class="hz-pill ${i === 2 ? "active" : ""}" aria-pressed="${i === 2}" data-h="${h}">
             <span class="hz-k">${escHtml(ho.label)}</span>
             <span class="hz-v ${verdictClass(ho.tone)}">${escHtml(ho.verdict)}</span></button>`;
         }).join("")}
@@ -1028,8 +1033,7 @@ async function openDetail(symbol) {
     $("#horizon-strip").addEventListener("click", (e) => {
       const btn = e.target.closest(".hz-pill");
       if (!btn) return;
-      $("#horizon-strip").querySelectorAll(".hz-pill").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
+      $("#horizon-strip").querySelectorAll(".hz-pill").forEach((p) => setOn(p, p === btn));
       $("#hz-detail").innerHTML = renderHorizonDetail(d.outlook[btn.dataset.h]);
     });
 
@@ -1060,8 +1064,7 @@ function startRefresh() {
 $("#mover-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".tab");
   if (!btn) return;
-  document.querySelectorAll("#mover-tabs .tab").forEach((t) => t.classList.remove("active"));
-  btn.classList.add("active");
+  document.querySelectorAll("#mover-tabs .tab").forEach((t) => setOn(t, t === btn));
   state.moverTab = btn.dataset.tab;
   renderMovers();
 });

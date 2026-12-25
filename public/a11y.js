@@ -5,6 +5,10 @@ const app = document.querySelector(".app");
 const main = document.querySelector("main");
 const panel = document.querySelector("#modal");
 
+/* ---------- the menu ---------- */
+// In a narrow window it shows only the numbers. Keep the names.
+for (const link of document.querySelectorAll(".nav-item")) link.setAttribute("aria-label", link.querySelector(".nav-label").textContent);
+
 /* ---------- opening a stock ---------- */
 // Cards and table rows open a stock when they are clicked. Give each one a place
 // for Tab to stop: the card itself, or the symbol in the row.
@@ -67,3 +71,14 @@ new MutationObserver(() => {
   if (panel.hidden) returnFocus();
   else document.querySelector("#modal-close").focus();
 }).observe(panel, { attributeFilter: ["hidden"] });
+
+/* ---------- the connection ---------- */
+// The status line changes with every refresh, too often to read out. Announce
+// only that the connection was lost, or that it is back.
+const dot = document.querySelector("#conn-dot");
+const announcement = document.querySelector("#conn-status");
+new MutationObserver(() => {
+  const lost = dot.matches(".error");
+  const text = lost ? "Connection lost. Trying again." : "Connected again.";
+  if (announcement.textContent !== text && (lost || announcement.textContent)) announcement.textContent = text;
+}).observe(dot, { attributeFilter: ["class"] });

@@ -23,3 +23,9 @@ test("every closing tag in index.html closes the element that is open", () => {
   assert.deepEqual(problems, []);
   assert.deepEqual(open, []);
 });
+
+test("the page carries the project's name, not its old one", () => {
+  const words = html.replace(/<[^>]+>/g, "");
+  assert.match(words, /PAPERTRAIL/);
+  assert.doesNotMatch(words, /market\s*pulse/i);
+});
