@@ -18,6 +18,7 @@ const BITCOIN = {
 
 export const world = {
   members: { 500: 503, 400: 400, 600: 601 }, // size of each index list
+  names: {},              // symbol -> company name in those lists
   down: new Set(),        // "quotes", "charts", "coins", "wikipedia", "news", "earnings"
   noQuote: new Set(),     // symbols CNBC leaves out of its answer
   noChart: new Set(),     // symbols whose chart request fails
@@ -25,7 +26,9 @@ export const world = {
   drift: {},              // symbol -> daily growth used to draw its chart
   chart: {},              // symbol -> closes, oldest first, used instead of a drawn chart
   coins: [BITCOIN],
+  trending: [],           // CoinGecko's trending items
   rss: "<rss></rss>",
+  summary: null,          // Wikipedia's page summary, for any company
   earnings: {},           // symbol -> report date
   calls: [],              // every upstream request, newest last
 };
@@ -103,7 +106,7 @@ function wikipediaTable(page) {
   const letter = (n) => String.fromCharCode(65 + (n % 26));
   const rows = Array.from({ length: size }, (_, i) => {
     const sym = prefix + letter(i) + letter(Math.floor(i / 26)) + "Q";
-    return `<tr><td>${sym}</td><td>${sym} Corp</td></tr>`;
+    return `<tr><td>${sym}</td><td>${world.names[sym] ?? `${sym} Corp`}</td></tr>`;
   });
   return `<table id="constituents"><tr><th>Symbol</th></tr>${rows.join("")}</table>`;
 }
@@ -136,11 +139,12 @@ globalThis.fetch = async (input, init = {}) => {
         return json(world.coins.slice(0, size));
       }
       if (url.pathname.endsWith("/global")) return json({ data: { total_market_cap: { usd: 3e12 } } });
-      return json({ coins: [] });
+      return json({ coins: world.trending.map((item) => ({ item })) });
     }
     case "en.wikipedia.org": {
       fail("wikipedia");
-      return url.pathname.startsWith("/wiki/") ? new Response(wikipediaTable(url.pathname)) : json({}, 404);
+      if (url.pathname.startsWith("/wiki/")) return new Response(wikipediaTable(url.pathname));
+      return world.summary && url.pathname.includes("/summary/") ? json(world.summary) : json({}, 404);
     }
     case "news.google.com": {
       fail("news");

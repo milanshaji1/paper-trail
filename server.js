@@ -3,7 +3,7 @@
 // gets an instant response and we stay gentle with the upstream APIs.
 //
 //   stocks  : CNBC batch quotes for the whole universe (cheap, ~every 60s)
-//   enrich  : CNBC daily charts for the *displayed* subset -> RSI/SMA/spark (~5m)
+//   charts  : one CNBC daily chart for each stock after each close -> RSI/SMA/rating
 //   crypto  : CoinGecko (~90s)
 //   news    : Google News RSS (~5m)
 
@@ -208,6 +208,9 @@ const CRYPTO_INTERVAL = 90_000;
 const NEWS_INTERVAL = 300_000;
 
 const indexSet = new Set(INDICES.map((i) => i.symbol));
+// Indexes, futures and Treasury yields such as US10Y have no company behind them. A
+// company can start with "US" too: US Bancorp is USB.
+const isIndex = (sym) => /^[.@]|^US\d+[MY]$/.test(sym);
 
 const charts = new ChartStore({ file: path.join(DATA_DIR, "charts.json") });
 // symbol -> analyst consensus (only populated when a Finnhub key is set)
@@ -545,7 +548,6 @@ app.get("/api/dashboard", (_req, res) => {
   const dec = quotes.filter((q) => (q.changePct ?? 0) < 0).length;
   const avg = quotes.length ? quotes.reduce((a, q) => a + (q.changePct ?? 0), 0) / quotes.length : null;
   res.json({
-    serverTime: Date.now(),
     status: store.status,
     market: { usOpen: isUsMarketOpen() },
     universeSize: EQUITIES.length,
@@ -648,16 +650,17 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, uptimeMs: Date.now() - store.startedAt, status: store.status, providers: { finnhub: hasFinnhub(), fred: hasFred() } });
 });
 
-// On-demand single quote (watchlist "add symbol"), enriched if we can.
+// One quote with its rating, for a watchlist row. Every row asks at every refresh, so a
+// scanned stock is answered from the last scan.
 app.get("/api/quote/:symbol", async (req, res) => {
   try {
     const sym = normalizeSymbol(req.params.symbol);
-    const q = await fetchSingleQuote(sym);
+    const q = freshStocks().find((x) => x.symbol === sym) ?? (await fetchSingleQuote(sym));
     try {
       if (charts.needs(q)) await charts.load(sym);
     } catch { /* the quote is still worth showing without a chart */ }
     // Warm earnings too so watchlist rows can badge + alert on report dates.
-    if (hasFinnhub() && !sym.startsWith(".") && !sym.startsWith("@")) await getEarnings(sym);
+    if (hasFinnhub() && !isIndex(sym)) await getEarnings(sym);
     res.json(applyEnrichment(q));
   } catch (err) {
     res.status(404).json({ error: `Could not fetch ${req.params.symbol}`, detail: err.message });
@@ -714,7 +717,7 @@ app.get("/api/analysis/:symbol", async (req, res) => {
       cagr5y: cagr.y5, cagr10y: cagr.y10,
     });
 
-    const isIdx = sym.startsWith(".") || sym.startsWith("@") || sym.startsWith("US");
+    const isIdx = isIndex(sym);
 
     // Optional: real analyst consensus + next earnings (Finnhub key required).
     const [analyst, earnings] = !isIdx && hasFinnhub()
@@ -760,7 +763,7 @@ const TV_INDEX = {
 };
 function toTradingView(sym, exchange) {
   if (TV_INDEX[sym]) return TV_INDEX[sym];
-  if (sym.startsWith(".") || sym.startsWith("@") || sym.startsWith("US")) return null;
+  if (isIndex(sym)) return null;
   const e = (exchange || "").toUpperCase();
   let prefix = "NASDAQ";
   if (e.includes("NYSE") || e.includes("NEW YORK")) prefix = "NYSE";
@@ -843,7 +846,7 @@ function onListenError(err) {
   if (err.code === "EADDRINUSE") {
     console.error(`\n  PaperTrail may already be running — port ${PORT} is in use.`);
     console.error(`  • Just open http://localhost:${PORT} in your browser, or`);
-    console.error(`  • Free the port and relaunch:  lsof -ti tcp:${PORT} | xargs kill\n`);
+    console.error(`  • Free the port and relaunch:  lsof -ti tcp:${PORT} -sTCP:LISTEN | xargs kill\n`);
     process.exit(1);
   }
   throw err;
