@@ -1,0 +1,7 @@
+# Once a month, open a pull request if a newer version of a GitHub action is out.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
