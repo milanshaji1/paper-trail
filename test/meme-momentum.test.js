@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreToken } from "../lib/meme/momentum.js";
+import { scoreToken, BANDS } from "../lib/meme/momentum.js";
 
 // A token whose recent windows are running hot relative to their own baseline.
 const accelerating = (over = {}) => ({
@@ -112,4 +112,36 @@ test("zero-liquidity and missing data do not throw or produce NaN", () => {
   });
   assert.ok(Number.isFinite(r.score));
   assert.equal(r.band, "low");
+});
+
+// --- How old the pool is ------------------------------------------------------
+
+/** A pool that has traded $2,000 a minute since it opened, and `lately` times that in the last five minutes. */
+const pool = (ageMin, lately = 1, change = 0) => {
+  const minutes = { m5: 5, m15: 15, m30: 30, h1: 60, h6: 360, h24: 1440 };
+  const each = (value) => Object.fromEntries(Object.entries(minutes).map(([window, length]) => {
+    const traded = Math.min(length, ageMin);
+    return [window, value(traded + (lately - 1) * Math.min(5, traded))];
+  }));
+  return accelerating({
+    createdAt: Date.now() - ageMin * 6e4,
+    volume: each((n) => 2000 * n),
+    txns: each((n) => ({ buys: 8 * n, sells: 4 * n, buyers: 6 * n, sellers: 3 * n })),
+    priceChange: { m5: change, m15: change, h1: change, h6: change, h24: change },
+  });
+};
+
+test("steady trading is not acceleration, however new the pool is", () => {
+  const ages = [6, 10, 15, 30, 60, 300];
+  const flat = ages.map((age) => scoreToken(pool(age)).score);
+  assert.ok(Math.max(...flat) - Math.min(...flat) <= 10, flat.join(" "));
+  const climbing = ages.map((age) => scoreToken(pool(age, 1, 20)).score);
+  assert.ok(Math.max(...climbing) < BANDS.medium, climbing.join(" "));
+});
+
+test("trading that tripled in the last five minutes is worth an alert at any age", () => {
+  for (const age of [15, 45, 300]) {
+    const { score } = scoreToken(pool(age, 3));
+    assert.ok(score >= BANDS.medium, `${age} minutes old: ${score}`);
+  }
 });
