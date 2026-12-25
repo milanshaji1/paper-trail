@@ -32,6 +32,12 @@ that produced it is saved, and never changed. The commits show when.
 \`loggedAt\` is when a line was added here. The first commit copied in what the
 state files held at the time, so for those entries it is later than the event.
 Times without a date are milliseconds since 1970, UTC.
+
+\`rules\` is the version of the trading rules a trade was opened under, and a trade
+without it is version 1. Results under different versions should not be added
+together. The best result on record, BASE on 23 August 2026, was saved with a
+price that was not real. \`lib/meme/book.js\` on the main branch says why it does
+not count.
 `;
 
 const tradeId = (p) => `${p.key} ${p.openedAt}`;
@@ -40,8 +46,8 @@ const LOGS = [
   {
     file: "opened-trades.jsonl", name: "opened trade", state: "meme-state.json", rows: (s) => s.book?.open, id: tradeId,
     // Only what was fixed at the start. The rest of an open position still moves.
-    pick: ({ key, mint, network, symbol, poolAddress, url, openedAt, entryPrice, score, band, safetyProvider }) =>
-      ({ key, mint, network, symbol, poolAddress, url, openedAt, entryPrice, score, band, safetyProvider }),
+    pick: ({ key, rules, mint, network, symbol, poolAddress, url, openedAt, entryPrice, score, band, safetyProvider }) =>
+      ({ key, rules, mint, network, symbol, poolAddress, url, openedAt, entryPrice, score, band, safetyProvider }),
   },
   { file: "closed-trades.jsonl", name: "closed trade", state: "meme-state.json", rows: (s) => s.book?.closed, id: tradeId },
 ];

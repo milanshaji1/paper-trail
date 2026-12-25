@@ -126,10 +126,10 @@ test("the history keeps every version, and gains a commit only when there is new
   const publish = () => { const r = w.script("publish-state.js"); assert.equal(r.status, 0, r.stderr); };
 
   w.write("djt-state.json", djt("a"));
-  w.write("meme-state.json", meme([], [trade("X", { peakPrice: 2, lastPrice: 2 })]));
+  w.write("meme-state.json", meme([], [trade("X", { rules: 2, peakPrice: 2, lastPrice: 2 })]));
   publish();
   assert.deepEqual(lines("djt-history", "alerts.jsonl").map((a) => a.id), ["a"]);
-  assert.deepEqual(lines("djt-history", "opened-trades.jsonl").map((p) => [p.symbol, p.entryPrice, p.lastPrice]), [["X", 2, undefined]]);
+  assert.deepEqual(lines("djt-history", "opened-trades.jsonl").map((p) => [p.symbol, p.rules, p.entryPrice, p.lastPrice]), [["X", 2, 2, undefined]]);
 
   publish();
   assert.equal(w.commits("djt-history"), 1, "nothing new, no commit");
