@@ -25,8 +25,9 @@ const HISTORY_README = `# Forward-test record
 The Watch workflow writes this branch. Each line is added once, when the run
 that produced it is saved, and never changed. The commits show when.
 
-- \`alerts.jsonl\`: every alert, and whether it was delivered.
+- \`alerts.jsonl\`: every alert about a post or an order, and whether it was delivered.
 - \`opened-trades.jsonl\`: every simulated trade as it was opened, before its result was known.
+  The memecoin radar opens one for each token it alerts on, unless it holds that token already.
 - \`closed-trades.jsonl\`: every simulated trade with its result.
 
 \`loggedAt\` is when a line was added here. The first commit copied in what the

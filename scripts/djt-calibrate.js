@@ -80,8 +80,9 @@ report(`last ${RECENT_DAYS} days`, newest - RECENT_DAYS * 864e5);
 process.stdout.write(`scores in the last ${RECENT_DAYS} days, posts that name a lever or a company:\n`);
 const recent = scored.filter((s) => Date.parse(s.ts) >= newest - RECENT_DAYS * 864e5 && !s.repeat && (s.mechanisms.length || s.named?.length));
 for (let from = 0; from < 100; from += 10) {
-  const n = recent.filter((s) => !s.routine && s.score >= from && s.score < from + 10 + (from === 90)).length;
-  process.stdout.write(`  ${String(from).padStart(2)}-${from + 9 + (from === 90)}`.padEnd(10) + `${String(n).padStart(5)}\n`);
+  const to = from === 90 ? 100 : from + 9;
+  const n = recent.filter((s) => !s.routine && s.score >= from && s.score <= to).length;
+  process.stdout.write(`  ${String(from).padStart(2)}-${to}`.padEnd(10) + `${String(n).padStart(5)}\n`);
 }
 process.stdout.write(`  routine ${String(recent.filter((s) => s.routine).length).padStart(5)}\n\n`);
 
