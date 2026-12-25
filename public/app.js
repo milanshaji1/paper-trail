@@ -1,5 +1,10 @@
 /* PaperTrail — frontend controller. Vanilla JS, no build step. */
 
+// Every value from the server goes through a formatter or an escaper before it
+// reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
+import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
+import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
+
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
   const n = document.createElement(tag);
@@ -16,37 +21,6 @@ const state = {
   countdown: 30,
   countdownTimer: null,
   watchlist: JSON.parse(localStorage.getItem("mp_watchlist") || "[]"),
-};
-
-/* ---------- formatting ---------- */
-const fmtNum = (n, d = 2) =>
-  n == null || Number.isNaN(n) ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-
-function fmtPrice(n) {
-  if (n == null) return "—";
-  const abs = Math.abs(n);
-  if (abs >= 1000) return fmtNum(n, 2);
-  if (abs >= 1) return fmtNum(n, 2);
-  if (abs >= 0.01) return fmtNum(n, 4);
-  return fmtNum(n, 6);
-}
-const fmtPct = (n) => (n == null ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`);
-function fmtCompact(n) {
-  if (n == null) return "—";
-  const a = Math.abs(n);
-  if (a >= 1e12) return (n / 1e12).toFixed(2) + "T";
-  if (a >= 1e9) return (n / 1e9).toFixed(2) + "B";
-  if (a >= 1e6) return (n / 1e6).toFixed(2) + "M";
-  if (a >= 1e3) return (n / 1e3).toFixed(1) + "K";
-  return String(n);
-}
-const cls = (n) => (n == null ? "" : n >= 0 ? "up" : "down");
-const ago = (ts) => {
-  if (!ts) return "—";
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  return `${Math.round(s / 3600)}h ago`;
 };
 
 /* ---------- sparkline (inline SVG) ---------- */
@@ -70,7 +44,7 @@ function starRow(n, cls2 = "") {
 const ENTRY_TONE = { BUY_NOW: "good", WAIT_PULLBACK: "warn", WAIT_BREAKOUT: "warn", WAIT_CONFIRM: "warn", AVOID: "bad", DCA: "warn" };
 function entryTag(entry) {
   if (!entry) return "";
-  return `<span class="entry-tag ${ENTRY_TONE[entry.verdict] || ""}">${entry.action}</span>`;
+  return `<span class="entry-tag ${ENTRY_TONE[entry.verdict] || ""}">${escHtml(entry.action)}</span>`;
 }
 function levelChips(entry) {
   if (!entry || !entry.levels) return "";
@@ -86,15 +60,15 @@ function levelChips(entry) {
 }
 function earningsBadge(e) {
   if (!e || e.daysAway == null || e.daysAway < 0 || e.daysAway > 14) return "";
-  const when = e.daysAway === 0 ? "today" : e.daysAway === 1 ? "1d" : `${e.daysAway}d`;
-  return `<span class="earn-badge" title="Earnings ${e.date} — expect volatility">📅 Earnings ${when}</span>`;
+  const when = e.daysAway === 0 ? "today" : e.daysAway === 1 ? "1d" : `${num(e.daysAway)}d`;
+  return `<span class="earn-badge" title="Earnings ${escHtml(e.date)} — expect volatility">📅 Earnings ${when}</span>`;
 }
 
 function subBars(sub) {
   if (!sub) return "";
   const rows = [["Trend", sub.trend], ["Momentum", sub.momentum], ["Quality", sub.quality], ["Value", sub.value], ["Risk", sub.risk], ["Analysts", sub.analyst]];
   return rows.filter(([, v]) => v != null).map(([k, v]) =>
-    `<div class="cv-bar ${k === "Analysts" ? "cv-bar-analyst" : ""}"><span class="cv-bar-k">${k}</span><span class="cv-bar-track"><span class="cv-bar-fill" style="width:${v}%"></span></span><span class="cv-bar-v">${v}</span></div>`
+    `<div class="cv-bar ${k === "Analysts" ? "cv-bar-analyst" : ""}"><span class="cv-bar-k">${k}</span><span class="cv-bar-track"><span class="cv-bar-fill" style="width:${num(v, 0)}%"></span></span><span class="cv-bar-v">${num(v)}</span></div>`
   ).join("");
 }
 
@@ -221,34 +195,7 @@ function render() {
   renderBook(d.meme?.book);
 }
 
-/* ---------- DJT Watch ----------
- *
- * Everything rendered below originates outside this app: memecoin names come
- * from whoever launched the token, and the safety fields come from third-party
- * APIs. None of it is trusted, so every interpolation goes through one of
- * escHtml / num / cssToken / safeUrl. Interpolating a value raw because it
- * "should be a number" is exactly how the first version was XSS-able.
- */
-const escHtml = (s = "") =>
-  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
-// Numeric fields are coerced, never trusted. Non-numbers render as a dash.
-const num = (v, fallback = "—") => (Number.isFinite(Number(v)) && v !== null && v !== "" ? String(Number(v)) : fallback);
-
-// Class-name position: allow only the shape we actually emit.
-const cssToken = (v) => (/^[a-z0-9_-]+$/i.test(String(v ?? "")) ? String(v) : "unknown");
-
-// href position: escaping alone does not stop `javascript:` — check the scheme.
-const safeUrl = (u) => {
-  try {
-    const parsed = new URL(String(u), window.location.origin);
-    return ["http:", "https:"].includes(parsed.protocol) ? escHtml(parsed.href) : "";
-  } catch {
-    return "";
-  }
-};
-
+/* ---------- DJT Watch ---------- */
 const tickerChips = (syms, tone) =>
   (syms || []).map((s) => `<span class="tkr ${cssToken(tone)}">${escHtml(s)}</span>`).join("");
 
@@ -267,7 +214,7 @@ function renderDjt(djt) {
     stats.innerHTML = `
       <div class="m-stat"><div class="k">Alerts stored</div><div class="v">${(djt.alerts || []).length}</div></div>
       <div class="m-stat"><div class="k">Last run</div><div class="v">${djt.updatedAt ? ago(djt.updatedAt) : "—"}</div></div>
-      <div class="m-stat"><div class="k">New last cycle</div><div class="v">${st.lastNew ?? "—"}</div></div>
+      <div class="m-stat"><div class="k">New last cycle</div><div class="v">${num(st.lastNew)}</div></div>
       <div class="m-stat"><div class="k">Telegram</div><div class="v">${st.telegram === "configured" ? "on" : "off"}</div></div>`;
   }
 
@@ -318,10 +265,10 @@ function renderMeme(meme) {
   const stats = $("#meme-stats");
   if (stats) {
     stats.innerHTML = `
-      <div class="m-stat"><div class="k">Pools scanned</div><div class="v">${st.pools ?? "—"}</div></div>
-      <div class="m-stat"><div class="k">Cleared gate</div><div class="v">${st.passedSafety ?? 0}</div></div>
-      <div class="m-stat"><div class="k">Rejected</div><div class="v">${st.rejectedSafety ?? 0}</div></div>
-      <div class="m-stat"><div class="k">Alerted</div><div class="v">${st.alerted ?? 0}</div></div>`;
+      <div class="m-stat"><div class="k">Pools scanned</div><div class="v">${num(st.pools)}</div></div>
+      <div class="m-stat"><div class="k">Cleared gate</div><div class="v">${num(st.passedSafety, 0)}</div></div>
+      <div class="m-stat"><div class="k">Rejected</div><div class="v">${num(st.rejectedSafety, 0)}</div></div>
+      <div class="m-stat"><div class="k">Alerted</div><div class="v">${num(st.alerted, 0)}</div></div>`;
   }
 
   const ul = $("#meme-list");
@@ -461,8 +408,8 @@ function renderMomentum(p) {
     <div class="m-stat"><div class="k">Equity (sim)</div><div class="v">$${fmtNum(p.equity, 0)}</div></div>
     <div class="m-stat"><div class="k">Total return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
     <div class="m-stat"><div class="k">Cash</div><div class="v">$${fmtNum(p.cash, 0)}</div></div>
-    <div class="m-stat"><div class="k">Holdings</div><div class="v">${p.positions.length}/${p.topN}</div></div>
-    <div class="m-stat"><div class="k">Closed trades</div><div class="v">${m.trades ?? 0}</div></div>
+    <div class="m-stat"><div class="k">Holdings</div><div class="v">${p.positions.length}/${num(p.topN)}</div></div>
+    <div class="m-stat"><div class="k">Closed trades</div><div class="v">${num(m.trades, 0)}</div></div>
     <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
     <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>
     <div class="m-stat"><div class="k">Running since</div><div class="v" style="font-size:11px">${new Date(p.createdAt).toISOString().slice(0, 10)}</div></div>`;
@@ -480,8 +427,8 @@ function renderMomentum(p) {
     <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&L</th><th>12-1 mom.</th></tr></thead>
     <tbody>${pos.map((x) => {
       const pnlPct = x.lastPrice != null ? ((x.qty * x.lastPrice * (1 - 0.001)) - x.cost) / x.cost * 100 : null;
-      return `<tr data-sym="${x.symbol}">
-        <td class="left"><div class="sym-cell"><span class="sym">${x.symbol}</span><span class="nm">${x.name}</span></div></td>
+      return `<tr data-sym="${escHtml(x.symbol)}">
+        <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
         <td class="num">$${fmtPrice(x.entryPrice)}</td>
         <td class="num">$${fmtPrice(x.lastPrice)}</td>
         <td class="num ${cls(pnlPct)}"><span class="pill ${cls(pnlPct)}">${fmtPct(pnlPct)}</span></td>
@@ -527,7 +474,7 @@ function renderPaper(p) {
     <div class="m-stat"><div class="k">Total return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
     <div class="m-stat"><div class="k">Cash</div><div class="v">$${fmtNum(p.cash, 0)}</div></div>
     <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
-    <div class="m-stat"><div class="k">Trades</div><div class="v">${m.trades ?? 0}</div></div>
+    <div class="m-stat"><div class="k">Trades</div><div class="v">${num(m.trades, 0)}</div></div>
     <div class="m-stat"><div class="k">Avg win / loss</div><div class="v" style="font-size:12px"><span class="up">${m.avgWinPct != null ? "+" + m.avgWinPct.toFixed(1) + "%" : "—"}</span> / <span class="down">${m.avgLossPct != null ? m.avgLossPct.toFixed(1) + "%" : "—"}</span></div></div>
     <div class="m-stat"><div class="k">Profit factor</div><div class="v">${m.profitFactor != null ? m.profitFactor.toFixed(2) : "—"}</div></div>
     <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>`;
@@ -559,13 +506,13 @@ function renderPaper(p) {
     <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&L</th><th>Stop</th><th class="left">Why</th></tr></thead>
     <tbody>${positions.map((x) => {
       const pnlPct = x.lastPrice != null ? ((x.qty * x.lastPrice * (1 - 0.001)) - x.cost) / x.cost * 100 : null;
-      return `<tr data-sym="${x.symbol}">
-        <td class="left"><div class="sym-cell"><span class="sym">${x.symbol}</span><span class="nm">${x.name}</span></div></td>
+      return `<tr data-sym="${escHtml(x.symbol)}">
+        <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
         <td class="num">$${fmtPrice(x.entryPrice)}</td>
         <td class="num">$${fmtPrice(x.lastPrice)}</td>
         <td class="num ${cls(pnlPct)}"><span class="pill ${cls(pnlPct)}">${fmtPct(pnlPct)}</span></td>
         <td class="num">$${fmtPrice(x.stop)}</td>
-        <td class="left paper-why">${x.reason || x.kind}</td>
+        <td class="left paper-why">${escHtml(x.reason || x.kind)}</td>
       </tr>`;
     }).join("")}</tbody>` : "";
   posT.querySelectorAll("tr[data-sym]").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.sym)));
@@ -576,12 +523,12 @@ function renderPaper(p) {
   $("#paper-trades-empty").style.display = closed.length ? "none" : "block";
   trT.innerHTML = closed.length ? `
     <thead><tr><th class="left">Symbol</th><th>In</th><th>Out</th><th>P&L</th><th class="left">Exit reason</th><th>Closed</th></tr></thead>
-    <tbody>${closed.slice(0, 25).map((t) => `<tr data-sym="${t.symbol}">
-      <td class="left"><span class="sym">${t.symbol}</span></td>
+    <tbody>${closed.slice(0, 25).map((t) => `<tr data-sym="${escHtml(t.symbol)}">
+      <td class="left"><span class="sym">${escHtml(t.symbol)}</span></td>
       <td class="num">$${fmtPrice(t.entryPrice)}</td>
       <td class="num">$${fmtPrice(t.exitPrice)}</td>
       <td class="num ${cls(t.pnl)}"><span class="pill ${cls(t.pnl)}">${fmtPct(t.pnlPct)}</span></td>
-      <td class="left paper-why">${t.reason}</td>
+      <td class="left paper-why">${escHtml(t.reason)}</td>
       <td class="num">${ago(t.closedAt)}</td>
     </tr>`).join("")}</tbody>` : "";
   trT.querySelectorAll("tr[data-sym]").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.sym)));
@@ -598,9 +545,9 @@ function renderEcon(econ) {
     const delta = i.change != null && Math.abs(i.change) >= 0.005
       ? `<span class="econ-delta">${i.change > 0 ? "▲" : "▼"} ${Math.abs(i.change).toFixed(2)}</span>`
       : "";
-    return `<div class="econ-card" title="FRED · as of ${i.date}">
-      <div class="econ-k">${i.label}</div>
-      <div class="econ-v num">${i.value.toFixed(2)}${i.unit}${delta}</div>
+    return `<div class="econ-card" title="FRED · as of ${escHtml(i.date)}">
+      <div class="econ-k">${escHtml(i.label)}</div>
+      <div class="econ-v num">${fmtNum(i.value)}${escHtml(i.unit)}${delta}</div>
     </div>`;
   }).join("");
 }
@@ -612,8 +559,8 @@ function renderMacro(macro) {
   for (const n of (macro.items || []).slice(0, 12)) {
     const li = el("li");
     const sTone = n.sentiment === "pos" ? "good" : n.sentiment === "neg" ? "bad" : "";
-    li.innerHTML = `<a href="${n.link}" target="_blank" rel="noopener">${n.title}</a>
-      <div class="news-meta"><span class="news-topic">${n.themeLabel || n.topic}</span>${n.sentiment && n.sentiment !== "neutral" ? `<span class="sent ${sTone}">${n.sentiment === "pos" ? "▲ bullish" : "▼ bearish"}</span>` : ""}<span>${n.source}</span><span>·</span><span>${ago(n.published)}</span></div>`;
+    li.innerHTML = `${outLink(n.link, n.title)}
+      <div class="news-meta"><span class="news-topic">${escHtml(n.themeLabel || n.topic)}</span>${n.sentiment && n.sentiment !== "neutral" ? `<span class="sent ${sTone}">${n.sentiment === "pos" ? "▲ bullish" : "▼ bearish"}</span>` : ""}<span>${escHtml(n.source)}</span><span>·</span><span>${ago(n.published)}</span></div>`;
     ul.appendChild(li);
   }
 }
@@ -623,7 +570,7 @@ let tapeBuilt = false;
 function tapeItemHTML(it) {
   const label = it.symbol.replace(/^[.@^]/, "");
   const val = it.unit === "%" ? fmtNum(it.price, 2) + "%" : fmtPrice(it.price);
-  return `<span class="tape-item" data-key="${it.symbol}"><span class="t-sym">${label}</span><span class="t-px ${cls(it.changePct)}">${val} ${fmtPct(it.changePct)}</span></span>`;
+  return `<span class="tape-item" data-key="${escHtml(it.symbol)}"><span class="t-sym">${escHtml(label)}</span><span class="t-px ${cls(it.changePct)}">${val} ${fmtPct(it.changePct)}</span></span>`;
 }
 function renderTape(indices, gainers) {
   const track = $("#tape-track");
@@ -701,7 +648,7 @@ function renderBreadth(b) {
   if (!box || !b || !b.total) return;
   const advPct = ((b.adv || 0) / ((b.adv || 0) + (b.dec || 0) || 1)) * 100;
   box.innerHTML = `
-    <span>Breadth <b class="up">${b.adv}▲</b> <b class="down">${b.dec}▼</b></span>
+    <span>Breadth <b class="up">${num(b.adv)}▲</b> <b class="down">${num(b.dec)}▼</b></span>
     <span class="breadth-bar"><span class="adv" style="width:${advPct}%"></span></span>
     <span>Avg <b class="${cls(b.avg)}">${fmtPct(b.avg)}</b></span>`;
 }
@@ -714,7 +661,7 @@ function renderIndices(indices) {
     const card = el("div", "idx-card");
     const priceStr = q.unit === "%" ? fmtNum(q.price, 2) + "%" : fmtPrice(q.price);
     card.innerHTML = `
-      <div class="idx-name">${q.name}</div>
+      <div class="idx-name">${escHtml(q.name)}</div>
       <div class="idx-price num">${priceStr}</div>
       <div class="idx-change num ${cls(q.changePct)}">${fmtPct(q.changePct)}</div>
       ${sparkline(q.spark)}`;
@@ -737,19 +684,19 @@ function renderOpportunities(list) {
       <span class="opp-rank">${String(i + 1).padStart(2, "0")}</span>
       <div class="opp-top">
         <div>
-          <div class="opp-sym">${q.symbol}</div>
-          <div class="opp-name">${q.name}</div>
+          <div class="opp-sym">${escHtml(q.symbol)}</div>
+          <div class="opp-name">${escHtml(q.name)}</div>
         </div>
-        <div class="score-badge ${o.tone || "neutral"}">${o.score ?? "—"}</div>
+        <div class="score-badge ${cssToken(o.tone || "neutral")}">${num(o.score)}</div>
       </div>
       <div class="opp-mid">
         <span class="opp-price num">$${fmtPrice(q.price)}</span>
         <span class="num ${cls(q.changePct)}">${fmtPct(q.changePct)}</span>
       </div>
-      ${q.conviction ? `<div class="opp-rating">${starRow(q.conviction.rating)}<span class="rating-label">${q.conviction.rating}/5 ${q.conviction.label}</span>${entryTag(q.entry)}</div>` : ""}
+      ${q.conviction ? `<div class="opp-rating">${starRow(q.conviction.rating)}<span class="rating-label">${num(q.conviction.rating)}/5 ${escHtml(q.conviction.label)}</span>${entryTag(q.entry)}</div>` : ""}
       ${earningsBadge(q.earnings)}
-      ${q.entry ? `<div class="opp-entry"><span class="entry-zone">${q.entry.zone || ""}</span></div>
-      <div class="opp-reason">${q.entry.reason || ""}</div>` : `<div class="opp-signals">${(o.signals || []).map((s) => `<span class="sig ${s.tone}">${s.label}</span>`).join("")}</div>`}`;
+      ${q.entry ? `<div class="opp-entry"><span class="entry-zone">${escHtml(q.entry.zone)}</span></div>
+      <div class="opp-reason">${escHtml(q.entry.reason)}</div>` : `<div class="opp-signals">${(o.signals || []).map((s) => `<span class="sig ${cssToken(s.tone)}">${escHtml(s.label)}</span>`).join("")}</div>`}`;
     card.onclick = () => openDetail(q.symbol);
     grid.appendChild(card);
   });
@@ -776,10 +723,10 @@ function renderMovers() {
     const tr = el("tr");
     tr.innerHTML = `
       <td class="left t-rank">${i + 1}</td>
-      <td class="left"><div class="sym-cell"><span class="sym">${q.symbol}</span><span class="nm">${q.name}</span></div></td>
+      <td class="left"><div class="sym-cell"><span class="sym">${escHtml(q.symbol)}</span><span class="nm">${escHtml(q.name)}</span></div></td>
       <td class="num">$${fmtPrice(q.price)}</td>
       <td class="num ${cls(q.changePct)}"><span class="pill ${cls(q.changePct)}">${fmtPct(q.changePct)}</span></td>
-      <td class="num">${showVol ? fmtCompact(q.volume) : (q.rsi != null ? q.rsi.toFixed(0) : "—")}</td>
+      <td class="num">${showVol ? fmtCompact(q.volume) : fmtNum(q.rsi, 0)}</td>
       <td>${sparkline(q.spark)}</td>`;
     tr.onclick = () => openDetail(q.symbol);
     tb.appendChild(tr);
@@ -800,7 +747,8 @@ function renderCrypto(crypto) {
   trend.innerHTML = "";
   for (const c of (crypto.trending || []).slice(0, 7)) {
     const chip = el("span", "chip");
-    chip.innerHTML = `${c.thumb ? `<img class="coin-thumb" src="${c.thumb}" alt="">` : "🔥"}<b>${c.symbol}</b>${c.change24h != null ? `<span class="${cls(c.change24h)}">${fmtPct(c.change24h)}</span>` : ""}`;
+    const thumb = safeUrl(c.thumb);
+    chip.innerHTML = `${thumb ? `<img class="coin-thumb" src="${thumb}" alt="">` : "🔥"}<b>${escHtml(c.symbol)}</b>${c.change24h != null ? `<span class="${cls(c.change24h)}">${fmtPct(c.change24h)}</span>` : ""}`;
     trend.appendChild(chip);
   }
 
@@ -817,8 +765,9 @@ function renderCrypto(crypto) {
   const tb = table.querySelector("tbody");
   for (const c of (crypto.top || []).slice(0, 20)) {
     const tr = el("tr");
+    const icon = safeUrl(c.image);
     tr.innerHTML = `
-      <td class="left"><div class="sym-cell"><img class="coin-img" src="${c.image}" alt=""><span class="sym">${c.symbol}</span><span class="nm">${c.name}</span></div></td>
+      <td class="left"><div class="sym-cell">${icon ? `<img class="coin-img" src="${icon}" alt="">` : ""}<span class="sym">${escHtml(c.symbol)}</span><span class="nm">${escHtml(c.name)}</span></div></td>
       <td class="num">$${fmtPrice(c.price)}</td>
       <td class="num ${cls(c.change24h)}">${fmtPct(c.change24h)}</td>
       <td class="num ${cls(c.change7d)}">${fmtPct(c.change7d)}</td>
@@ -860,17 +809,17 @@ async function renderWatchlist() {
     const q = quotes[i];
     const tr = el("tr");
     if (!q) {
-      tr.innerHTML = `<td class="left"><span class="sym">${sym}</span></td><td colspan="5" class="hint">not found</td><td><button class="remove-btn" data-sym="${sym}">✕</button></td>`;
+      tr.innerHTML = `<td class="left"><span class="sym">${escHtml(sym)}</span></td><td colspan="5" class="hint">not found</td><td><button class="remove-btn" data-sym="${escHtml(sym)}">✕</button></td>`;
     } else {
       const o = q.opportunity || {};
       tr.innerHTML = `
-        <td class="left"><div class="sym-cell"><span class="sym">${q.symbol}</span><span class="nm">${q.name}</span>${earningsBadge(q.earnings)}</div></td>
+        <td class="left"><div class="sym-cell"><span class="sym">${escHtml(q.symbol)}</span><span class="nm">${escHtml(q.name)}</span>${earningsBadge(q.earnings)}</div></td>
         <td class="num">$${fmtPrice(q.price)}</td>
         <td class="num ${cls(q.changePct)}"><span class="pill ${cls(q.changePct)}">${fmtPct(q.changePct)}</span></td>
-        <td class="num">${q.rsi != null ? q.rsi.toFixed(0) : "—"}</td>
-        <td class="num"><span class="score-badge ${o.tone || "neutral"}">${o.score ?? "—"}</span></td>
+        <td class="num">${fmtNum(q.rsi, 0)}</td>
+        <td class="num"><span class="score-badge ${cssToken(o.tone || "neutral")}">${num(o.score)}</span></td>
         <td>${sparkline(q.spark)}</td>
-        <td><button class="remove-btn" data-sym="${q.symbol}">✕</button></td>`;
+        <td><button class="remove-btn" data-sym="${escHtml(q.symbol)}">✕</button></td>`;
       tr.querySelectorAll("td:not(:last-child)").forEach((td) => (td.onclick = () => openDetail(q.symbol)));
     }
     tb.appendChild(tr);
@@ -900,8 +849,8 @@ function renderNews(news) {
   for (const n of (news.items || []).slice(0, 18)) {
     const li = el("li");
     li.innerHTML = `
-      <a href="${n.link}" target="_blank" rel="noopener">${n.title}</a>
-      <div class="news-meta"><span class="news-topic">${n.topic}</span><span>${n.source}</span><span>·</span><span>${ago(n.published)}</span></div>`;
+      ${outLink(n.link, n.title)}
+      <div class="news-meta"><span class="news-topic">${escHtml(n.topic)}</span><span>${escHtml(n.source)}</span><span>·</span><span>${ago(n.published)}</span></div>`;
     ul.appendChild(li);
   }
 }
@@ -923,11 +872,11 @@ function outlookGauge(bias) {
 
 function renderHorizonDetail(o) {
   return `
-    <div class="hz-verdict ${verdictClass(o.tone)}">${o.verdict}
-      <span class="hz-conf">${o.confidence} confidence</span></div>
+    <div class="hz-verdict ${verdictClass(o.tone)}">${escHtml(o.verdict)}
+      <span class="hz-conf">${escHtml(o.confidence)} confidence</span></div>
     ${outlookGauge(o.bias)}
-    <div class="opp-signals" style="margin:12px 0">${(o.signals || []).map((s) => `<span class="sig ${s.tone}">${s.label}</span>`).join("")}</div>
-    <p class="hz-rationale">${o.rationale}</p>`;
+    <div class="opp-signals" style="margin:12px 0">${(o.signals || []).map((s) => `<span class="sig ${cssToken(s.tone)}">${escHtml(s.label)}</span>`).join("")}</div>
+    <p class="hz-rationale">${escHtml(o.rationale)}</p>`;
 }
 
 let tvLoader = null;
@@ -965,7 +914,7 @@ async function mountChart(tvSymbol, fallbackCloses) {
 async function openDetail(symbol) {
   const modal = $("#modal");
   const body = $("#modal-body");
-  body.innerHTML = `<div class="hint" style="padding:30px 0">Analyzing ${symbol}…</div>`;
+  body.innerHTML = `<div class="hint" style="padding:30px 0">Analyzing ${escHtml(symbol)}…</div>`;
   modal.hidden = false;
   modal.scrollTop = 0;
   try {
@@ -977,12 +926,12 @@ async function openDetail(symbol) {
     body.innerHTML = `
       <div class="an-head">
         <div>
-          <h3>${d.symbol} <span class="num ${cls(q.changePct)}" style="font-size:15px">${fmtPct(q.changePct)}</span></h3>
-          <div class="m-sub">${d.name} · ${q.exchange || ""}</div>
+          <h3>${escHtml(d.symbol)} <span class="num ${cls(q.changePct)}" style="font-size:15px">${fmtPct(q.changePct)}</span></h3>
+          <div class="m-sub">${escHtml(d.name)} · ${escHtml(q.exchange)}</div>
         </div>
         <div class="an-price">
           <div class="p num">${q.unit === "%" ? fmtNum(q.price, 2) + "%" : "$" + fmtPrice(q.price)}</div>
-          <div class="score-line">Opportunity <span class="score-badge ${o.tone || "neutral"}">${o.score ?? "—"}</span></div>
+          <div class="score-line">Opportunity <span class="score-badge ${cssToken(o.tone || "neutral")}">${num(o.score)}</span></div>
         </div>
       </div>
 
@@ -991,26 +940,26 @@ async function openDetail(symbol) {
         <div class="cv-head">
           <div>
             ${starRow(cv.rating, "big")}
-            <div class="cv-label">${cv.rating}/5 · ${cv.label}<span class="cv-conf">${cv.confidence} confidence · score ${cv.score}/100${cv.analystIncluded ? " · incl. Wall St consensus" : ""}</span></div>
+            <div class="cv-label">${num(cv.rating)}/5 · ${escHtml(cv.label)}<span class="cv-conf">${escHtml(cv.confidence)} confidence · score ${num(cv.score)}/100${cv.analystIncluded ? " · incl. Wall St consensus" : ""}</span></div>
           </div>
           ${entryTag(en)}
         </div>
         <div class="cv-bars">${subBars(cv.sub)}</div>
         <div class="entry-plan">
-          <div class="entry-headline">${en.headline}</div>
-          ${en.zone ? `<div class="entry-zone-big">🎯 ${en.zone}</div>` : ""}
-          <p class="entry-detail">${en.detail}</p>
+          <div class="entry-headline">${escHtml(en.headline)}</div>
+          ${en.zone ? `<div class="entry-zone-big">🎯 ${escHtml(en.zone)}</div>` : ""}
+          <p class="entry-detail">${escHtml(en.detail)}</p>
           <div class="entry-levels">${levelChips(en)}</div>
-          ${en.event ? `<div class="event-risk">📅 ${en.event.warning}</div>` : ""}
-          ${en.timing ? `<p class="entry-timing">⏱ ${en.timing}</p>` : ""}
+          ${en.event ? `<div class="event-risk">📅 ${escHtml(en.event.warning)}</div>` : ""}
+          ${en.timing ? `<p class="entry-timing">⏱ ${escHtml(en.timing)}</p>` : ""}
         </div>
       </div>` : ""}
 
       ${d.analyst ? `<div class="an-section-label">Analyst consensus <span class="hint">— real Wall Street data (Finnhub)</span></div>
       <div class="analyst-block">
-        ${d.analyst.consensus ? `<div class="analyst-consensus"><span class="ac-label ${d.analyst.consensus.includes("Buy") ? "good" : d.analyst.consensus === "Sell" ? "bad" : "warn"}">${d.analyst.consensus}</span> <span class="hint">${d.analyst.total} analysts</span></div>` : ""}
+        ${d.analyst.consensus ? `<div class="analyst-consensus"><span class="ac-label ${d.analyst.consensus.includes("Buy") ? "good" : d.analyst.consensus === "Sell" ? "bad" : "warn"}">${escHtml(d.analyst.consensus)}</span> <span class="hint">${num(d.analyst.total)} analysts</span></div>` : ""}
         ${d.analyst.reco ? `<div class="reco-bar">
-          ${[["Strong Buy", d.analyst.reco.strongBuy, "good"], ["Buy", d.analyst.reco.buy, "good"], ["Hold", d.analyst.reco.hold, "warn"], ["Sell", d.analyst.reco.sell, "bad"], ["Strong Sell", d.analyst.reco.strongSell, "bad"]].filter(([, n]) => n > 0).map(([k, n, t]) => `<span class="reco-seg ${t}" style="flex:${n}" title="${k}: ${n}">${n}</span>`).join("")}
+          ${[["Strong Buy", d.analyst.reco.strongBuy, "good"], ["Buy", d.analyst.reco.buy, "good"], ["Hold", d.analyst.reco.hold, "warn"], ["Sell", d.analyst.reco.sell, "bad"], ["Strong Sell", d.analyst.reco.strongSell, "bad"]].filter(([, n]) => n > 0).map(([k, n, t]) => `<span class="reco-seg ${t}" style="flex:${num(n)}" title="${k}: ${num(n)}">${num(n)}</span>`).join("")}
         </div><div class="reco-legend"><span class="good">▮ Buy</span> <span class="warn">▮ Hold</span> <span class="bad">▮ Sell</span></div>` : ""}
         ${d.analyst.target ? `<div class="m-stats" style="margin-top:12px">
           <div class="m-stat"><div class="k">Avg target</div><div class="v">$${fmtPrice(d.analyst.target.mean)}</div></div>
@@ -1024,8 +973,8 @@ async function openDetail(symbol) {
         ${HORIZONS.map((h, i) => {
           const ho = d.outlook[h];
           return `<button class="hz-pill ${i === 2 ? "active" : ""}" data-h="${h}">
-            <span class="hz-k">${ho.label}</span>
-            <span class="hz-v ${verdictClass(ho.tone)}">${ho.verdict}</span></button>`;
+            <span class="hz-k">${escHtml(ho.label)}</span>
+            <span class="hz-v ${verdictClass(ho.tone)}">${escHtml(ho.verdict)}</span></button>`;
         }).join("")}
       </div>
       <div class="hz-detail" id="hz-detail">${renderHorizonDetail(d.outlook["1Y"])}</div>
@@ -1034,7 +983,7 @@ async function openDetail(symbol) {
       <div class="an-chart" id="an-chart"><div class="hint">Loading chart…</div></div>
 
       ${d.profile ? `<div class="an-section-label">About</div>
-        <p class="an-summary">${d.profile.extract} ${d.profile.url ? `<a href="${d.profile.url}" target="_blank" rel="noopener">Wikipedia →</a>` : ""}</p>` : ""}
+        <p class="an-summary">${escHtml(d.profile.extract)} ${d.profile.url ? outLink(d.profile.url, "Wikipedia →") : ""}</p>` : ""}
 
       <div class="an-section-label">Key data</div>
       <div class="m-stats">
@@ -1049,27 +998,27 @@ async function openDetail(symbol) {
         <div class="m-stat"><div class="k">Price CAGR 1y</div><div class="v ${cls(d.cagr.y1?.value)}">${cagrStr(d.cagr.y1)}</div></div>
         <div class="m-stat"><div class="k">CAGR 5y</div><div class="v ${cls(d.cagr.y5?.value)}">${cagrStr(d.cagr.y5)}</div></div>
         <div class="m-stat"><div class="k">CAGR 10y</div><div class="v ${cls(d.cagr.y10?.value)}">${cagrStr(d.cagr.y10)}</div></div>
-        <div class="m-stat"><div class="k">Market cap</div><div class="v">${q.marketCap || "—"}</div></div>
-        ${d.earnings ? `<div class="m-stat"><div class="k">Next earnings</div><div class="v" style="font-size:12px">${d.earnings.date}${d.earnings.daysAway != null ? ` <span class="hint">(${d.earnings.daysAway}d)</span>` : ""}</div></div>` : ""}
+        <div class="m-stat"><div class="k">Market cap</div><div class="v">${escHtml(q.marketCap || "—")}</div></div>
+        ${d.earnings ? `<div class="m-stat"><div class="k">Next earnings</div><div class="v" style="font-size:12px">${escHtml(d.earnings.date)}${d.earnings.daysAway != null ? ` <span class="hint">(${num(d.earnings.daysAway)}d)</span>` : ""}</div></div>` : ""}
       </div>
 
       ${d.catalysts ? `<div class="an-section-label">Catalysts &amp; macro exposure <span class="hint">— context, not a prediction</span></div>
-        ${d.catalysts.eventRisk?.flag ? `<div class="event-risk ${d.catalysts.eventRisk.tone}">⚡ ${d.catalysts.eventRisk.label}</div>` : ""}
+        ${d.catalysts.eventRisk?.flag ? `<div class="event-risk ${cssToken(d.catalysts.eventRisk.tone)}">⚡ ${escHtml(d.catalysts.eventRisk.label)}</div>` : ""}
         <div class="cat-row">
           <div class="cat-block">
             <div class="cat-k">Recent news tone</div>
-            <div class="cat-v"><span class="sent ${d.catalysts.sentiment.tone}">${d.catalysts.sentiment.label}</span> <span class="hint">${d.catalysts.sentiment.pos}▲ ${d.catalysts.sentiment.neg}▼ headlines</span></div>
+            <div class="cat-v"><span class="sent ${cssToken(d.catalysts.sentiment.tone)}">${escHtml(d.catalysts.sentiment.label)}</span> <span class="hint">${num(d.catalysts.sentiment.pos)}▲ ${num(d.catalysts.sentiment.neg)}▼ headlines</span></div>
           </div>
           ${d.catalysts.themes?.length ? `<div class="cat-block">
             <div class="cat-k">Sensitive to macro / policy</div>
-            <div class="theme-chips">${d.catalysts.themes.map((th) => `<span class="theme-chip">${th.label}</span>`).join("")}</div>
+            <div class="theme-chips">${d.catalysts.themes.map((th) => `<span class="theme-chip">${escHtml(th.label)}</span>`).join("")}</div>
           </div>` : ""}
         </div>
         <p class="cat-note">Policy &amp; macro headlines (tariffs, the Fed, chip curbs) drive short-term volatility in exposed names — this flags exposure and tone; it can't predict the reaction.</p>` : ""}
 
       ${d.news?.length ? `<div class="an-section-label">Recent news &amp; catalysts</div>
-        <ul class="news-list an-news">${d.news.map((n) => `<li><a href="${n.link}" target="_blank" rel="noopener">${n.title}</a>
-          <div class="news-meta">${n.type ? `<span class="news-type ${n.sentiment === "pos" ? "good" : n.sentiment === "neg" ? "bad" : ""}">${n.type}</span>` : ""}<span>${n.source}</span><span>·</span><span>${ago(n.published)}</span></div></li>`).join("")}</ul>` : ""}
+        <ul class="news-list an-news">${d.news.map((n) => `<li>${outLink(n.link, n.title)}
+          <div class="news-meta">${n.type ? `<span class="news-type ${n.sentiment === "pos" ? "good" : n.sentiment === "neg" ? "bad" : ""}">${escHtml(n.type)}</span>` : ""}<span>${escHtml(n.source)}</span><span>·</span><span>${ago(n.published)}</span></div></li>`).join("")}</ul>` : ""}
 
       <p class="an-disclaimer">⚠️ The horizon outlook is an automated, rules-based reading of momentum, trend and (for 5–10y) fundamentals — <strong>not a forecast or investment advice</strong>. Long-horizon reads reflect business quality, not a price prediction. * = since listing (shorter history). Do your own research.</p>
     `;
@@ -1090,7 +1039,7 @@ async function openDetail(symbol) {
       .then((h) => mountChart(d.tradingViewSymbol, (h.points || []).map((p) => p.c)))
       .catch(() => mountChart(d.tradingViewSymbol, q.spark || []));
   } catch (err) {
-    body.innerHTML = `<div class="hint" style="padding:30px 0">Could not analyze ${symbol}. ${err.message || ""}</div>`;
+    body.innerHTML = `<div class="hint" style="padding:30px 0">Could not analyze ${escHtml(symbol)}. ${escHtml(err.message)}</div>`;
   }
 }
 
@@ -1196,20 +1145,20 @@ $("#paper-reset").addEventListener("click", () => {
 /* historical backtest */
 function renderBacktest(r) {
   const out = $("#backtest-out");
-  if (r.error) { out.innerHTML = `<p class="bt-warn">${r.error}</p>`; return; }
-  if (r.warning) { out.innerHTML = `<p class="bt-warn">${r.warning}</p>`; return; }
+  if (r.error) { out.innerHTML = `<p class="bt-warn">${escHtml(r.error)}</p>`; return; }
+  if (r.warning) { out.innerHTML = `<p class="bt-warn">${escHtml(r.warning)}</p>`; return; }
   const m = r.metrics;
   const beat = r.vsBenchmarkPct >= 0;
   const span = r.from && r.to ? `${new Date(r.from).toISOString().slice(0, 10)} → ${new Date(r.to).toISOString().slice(0, 10)}` : "";
   out.innerHTML = `
     <div class="bt-verdict ${beat ? "good" : "bad"}">
       ${beat ? "Beat" : "Lost to"} buy-and-hold by <strong>${Math.abs(r.vsBenchmarkPct).toFixed(1)}%</strong>
-      <span class="hint">over ${r.days} trading days · ${r.universe} symbols · ${r.risk} risk${r.cached ? " · cached" : ""}</span>
+      <span class="hint">over ${num(r.days)} trading days · ${num(r.universe)} symbols · ${escHtml(r.risk)} risk${r.cached ? " · cached" : ""}</span>
     </div>
     <div class="m-stats" style="margin-top:12px">
       <div class="m-stat"><div class="k">Strategy return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
       <div class="m-stat"><div class="k">SPY buy &amp; hold</div><div class="v ${cls(r.benchmark.returnPct)}">${fmtPct(r.benchmark.returnPct)}</div></div>
-      <div class="m-stat"><div class="k">Trades</div><div class="v">${m.trades}</div></div>
+      <div class="m-stat"><div class="k">Trades</div><div class="v">${num(m.trades)}</div></div>
       <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
       <div class="m-stat"><div class="k">Avg win / loss</div><div class="v" style="font-size:12px"><span class="up">${m.avgWinPct != null ? "+" + m.avgWinPct.toFixed(1) + "%" : "—"}</span> / <span class="down">${m.avgLossPct != null ? m.avgLossPct.toFixed(1) + "%" : "—"}</span></div></div>
       <div class="m-stat"><div class="k">Profit factor</div><div class="v">${m.profitFactor != null ? m.profitFactor.toFixed(2) : "—"}</div></div>
@@ -1234,7 +1183,7 @@ async function runBacktest() {
     }).then((x) => x.json());
     renderBacktest(r);
   } catch (err) {
-    out.innerHTML = `<p class="bt-warn">Backtest failed: ${err.message}</p>`;
+    out.innerHTML = `<p class="bt-warn">Backtest failed: ${escHtml(err.message)}</p>`;
   } finally {
     btn.disabled = false;
     btn.textContent = "Run backtest";
