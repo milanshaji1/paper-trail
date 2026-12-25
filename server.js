@@ -26,6 +26,7 @@ import {
   rescoreWithEnrichment, mapPool, datedCloses, isSameScale,
 } from "./lib/cnbc.js";
 import { isDoubtful } from "./lib/splits.js";
+import { localWritesOnly } from "./lib/guard.js";
 import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
 import { themesForSymbol, newsSentiment, eventRisk } from "./lib/catalysts.js";
@@ -489,6 +490,9 @@ app.use(express.static(path.join(__dirname, "public")));
 
 // Express 4 does not catch an error in an async route, and Node exits on one.
 const safe = (route) => (req, res, next) => route(req, res, next).catch(next);
+
+// Covers /api/paper/position/close as well. A backtest changes nothing, so it is open.
+app.use(["/api/momentum/reset", "/api/paper/reset", "/api/paper/position"], localWritesOnly);
 
 app.get("/api/dashboard", (_req, res) => {
   // Ship rankings + a breadth summary, not all ~500 raw quotes (payload size).
