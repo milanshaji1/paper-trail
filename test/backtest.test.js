@@ -127,3 +127,14 @@ test("runBacktest refuses a universe with no usable history", () => {
   assert.equal(r.days, 0);
   assert.ok(r.warning, "should explain why nothing ran");
 });
+
+test("without SPY there is no comparison, and the result says so", () => {
+  for (const benchmarkBars of [[], series(20)]) {
+    const r = runBacktest({ symbols: [{ ...meta, bars: series(400) }], benchmarkBars });
+    assert.match(r.warning, /SPY/);
+    assert.equal(r.vsBenchmarkPct, null);
+    assert.equal(r.benchmark.returnPct, null);
+    assert.equal(typeof r.metrics.totalReturnPct, "number");
+  }
+  assert.equal(runBacktest({ symbols: [{ ...meta, bars: series(400) }], benchmarkBars: series(400) }).warning, null);
+});

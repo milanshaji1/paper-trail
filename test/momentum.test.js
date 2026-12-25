@@ -102,3 +102,13 @@ test("runMomentumBacktest warns instead of lying when history is too short", () 
   assert.equal(r.rebalances, 0);
   assert.ok(r.warning);
 });
+
+test("without SPY there is no comparison, and the result says so", () => {
+  for (const benchmarkBars of [[], riser(30)]) {
+    const r = runMomentumBacktest({ books: universe(20), benchmarkBars, topN: 5 });
+    assert.match(r.warning, /SPY/);
+    assert.equal(r.vsBenchmarkPct, null);
+    assert.equal(r.benchmark.returnPct, null);
+    assert.equal(typeof r.metrics.totalReturnPct, "number");
+  }
+});

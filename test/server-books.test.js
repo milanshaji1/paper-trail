@@ -283,3 +283,25 @@ test("a list that failed at launch is added once Wikipedia answers again", async
   await loadUniverse();
   assert.equal(await size(), builtIn + 1504);
 });
+
+// ---------- backtest ----------
+test("a backtest draws its stocks from the whole scan, whatever today's lists show", async () => {
+  await loadUniverse();
+  await refreshStocks();
+  const charts = () => world.calls.filter((c) => c.host === "ts-api.cnbc.com").map((c) => c.query.get("symbol"));
+  world.calls.length = 0;
+  const { status, body } = await post("/api/backtest", { risk: "high" });
+  assert.equal(status, 200);
+  assert.equal(body.warning, null);
+  assert.equal(body.samples.pool, 90);
+  assert.equal(body.universe, 30);
+  const { stocks } = (await get("/api/dashboard")).body;
+  const listed = new Set(["gainers", "losers", "mostActive", "opportunities"].flatMap((k) => stocks[k]).map((q) => q.symbol));
+  const used = charts();
+  assert.equal(used.length, 91);
+  assert.ok(used.filter((s) => listed.has(s)).length < 15, "today's lists have no special place in it");
+
+  world.calls.length = 0;
+  assert.equal((await post("/api/backtest", { risk: "high" })).body.cached, true);
+  assert.equal(charts().length, 0);
+});

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { hasFinnhub, fetchAnalyst, fetchEarnings } from "./lib/finnhub.js";
 import { hasFred, fetchMacroIndicators } from "./lib/fred.js";
 import { PaperEngine, isRisk, isSameCoin } from "./lib/paper.js";
-import { runBacktest } from "./lib/backtest.js";
+import { DailyBacktest } from "./lib/backtest-daily.js";
 import { MomentumEngine, formationReturn } from "./lib/momentum.js";
 
 import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isScanned } from "./lib/universe.js";
@@ -532,43 +532,24 @@ app.post("/api/momentum/reset", express.json(), (_req, res) => {
 });
 
 // Historical backtest — replays the same rules over ~2 years of real daily bars.
-// Bounded universe + cached, since it costs one chart fetch per symbol.
-let backtestCache = { at: 0, risk: null, data: null };
-const BACKTEST_TTL = 30 * 60_000;
+const dailyBacktest = new DailyBacktest({
+  names: () => EQUITIES,
+  minNames: 1000, // the built-in names alone are today's best-known winners
+  fetchBars: async (sym) => (await fetchChart(sym, "3M")).points, // "3M" is CNBC's name for ~2yr daily
+});
 
 app.post("/api/backtest", express.json(), async (req, res) => {
   const risk = isRisk(req.body?.risk) ? req.body.risk : paper.state.risk;
-  if (backtestCache.data && backtestCache.risk === risk && Date.now() - backtestCache.at < BACKTEST_TTL) {
-    return res.json({ ...backtestCache.data, cached: true });
-  }
   try {
-    // Scan the names the dashboard actually surfaces (bounded for cost).
-    const s = store.stocks;
-    const universe = [...new Set([...s.opportunities, ...s.gainers, ...s.mostActive].map((q) => q.symbol))].slice(0, 30);
-    if (!universe.length) return res.status(503).json({ error: "Universe not warmed up yet — try again in a minute." });
-
-    // "3M" is CNBC's ~2yr daily-bar range (their range names are non-obvious).
-    const fetched = await mapPool([...universe, "SPY"], 4, async (sym) => {
-      const { points } = await fetchChart(sym, "3M");
-      return { symbol: sym, name: displayName(sym), bars: points };
-    }, 120);
-
-    const ok = fetched.filter((r) => r.ok && r.value.bars?.length).map((r) => r.value);
-    const benchmark = ok.find((x) => x.symbol === "SPY");
-    const symbols = ok.filter((x) => x.symbol !== "SPY");
-    if (!symbols.length) return res.status(503).json({ error: "Could not fetch enough history to backtest." });
-
-    const t0 = Date.now();
-    const result = runBacktest({ symbols, benchmarkBars: benchmark?.bars || [], risk });
-    result.tookMs = Date.now() - t0;
-    result.benchmarkSymbol = "SPY";
-    backtestCache = { at: Date.now(), risk, data: result };
-    log(`backtest[SIM] ${result.days} days, ${result.universe} symbols, ${result.metrics.trades} trades, ` +
-        `return ${result.metrics.totalReturnPct.toFixed(1)}% vs SPY ${result.benchmark.returnPct.toFixed(1)}%`);
-    res.json(result);
+    const r = await dailyBacktest.run(risk);
+    if (!r.cached) {
+      log(`backtest[SIM] ${r.days} days at ${risk} risk: ` + (r.warning ??
+        `median ${r.samples.medianVsSpyPct.toFixed(1)} points against SPY, ${r.samples.beat} of ${r.samples.count} samples beat it`));
+    }
+    res.json(r);
   } catch (err) {
     log(`backtest failed: ${err.message}`);
-    res.status(500).json({ error: `Backtest failed: ${err.message}` });
+    res.status(err.status ?? 500).json({ error: `Backtest failed: ${err.message}` });
   }
 });
 
