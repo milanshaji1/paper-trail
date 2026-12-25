@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { server, get, post } from "../test-support/start-app.mjs";
 import { world, setClock } from "../test-support/fake-upstreams.mjs";
 
-const { store, paper, momentum, refreshStocks, refreshCrypto, refreshEnrichment, refreshFx, refreshMomentum, loadUniverse } = server;
+const { store, paper, momentum, refreshStocks, refreshCrypto, refreshCharts, refreshFx, refreshMomentum, loadUniverse } = server;
 const MINUTE = 60_000;
 // Monday 28 December 2026, 11:00 in New York.
 const OPEN = Date.parse("2026-12-28T11:00:00-05:00");
@@ -90,7 +90,7 @@ test("a holding that leaves the lists still gets new charts, so its exit rules w
   world.quote.KO = { last: "100", change_pct: "0%", volume: "1" }; // on no list
   world.drift.KO = -0.004; // the trend has broken: price is far below its 200-day average
   await refreshStocks();
-  await refreshEnrichment();
+  await refreshCharts();
   await refreshStocks();
   assert.equal(position("KO"), undefined, "it should have been sold");
   assert.equal(paper.state.closed.at(-1).symbol, "KO");
@@ -152,7 +152,7 @@ test("a holding keeps its value through a split, even while its chart is a day o
   hold("KO");
   world.quote.KO = { last: "1000", previous_day_closing: "990" };
   await refreshStocks();
-  await refreshEnrichment();
+  await refreshCharts();
   await refreshStocks();
   const before = { equity: paper.equity(), stop: position("KO").stop };
 
@@ -199,6 +199,8 @@ test("the autopilot waits for New York to open, whatever CNBC's flag says", asyn
   world.drift.KO = 0.002;
   world.quote.KO = { yrhiprice: "100", last: "100", previous_day_closing: "100", ROETTM: "40", NETPROFTTM: "25", GROSMGNTTM: "60", fpe: "15", eps: "5", feps: "6" };
   const buy = { rating: 5, score: 90 };
+  await refreshStocks();
+  await refreshCharts();
   const scan = async () => {
     await refreshStocks();
     // Make KO a clear buy, so that only the clock decides.

@@ -68,6 +68,13 @@ test("medium risk skips imminent earnings, high risk takes and tags them", () =>
   assert.match(d.reason, /earnings/i);
 });
 
+test("low and medium risk wait when the report date could not be looked up", () => {
+  const q = eq({ conviction: { rating: 5, score: 90 }, earningsUnknown: true });
+  assert.equal(decideEntry(q, LOW), null);
+  assert.equal(decideEntry(q, MED), null);
+  assert.ok(decideEntry(q, HIGH), "high risk takes reports anyway");
+});
+
 test("crypto qualifies on BUY_NOW but never on breakout verdict", () => {
   assert.ok(decideEntry(coin(), HIGH));
   assert.equal(decideEntry(coin({ entry: { verdict: "WAIT_CONFIRM", levels: {} } }), HIGH), null);

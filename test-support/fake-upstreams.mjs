@@ -6,7 +6,7 @@
 // requests to this machine still go through, so tests can call the app itself.
 
 import net from "node:net";
-import { isUsMarketOpen, lastFinishedSession, previousSession } from "../lib/session.js";
+import { isUsMarketOpen, lastFinishedSession, nyClock, previousSession } from "../lib/session.js";
 
 const realFetch = globalThis.fetch;
 const realNow = Date.now;
@@ -78,7 +78,8 @@ function sessionDates() {
   return sessions;
 }
 
-// Bars run up to the last finished session, one a day (or one a week for "5Y").
+// Bars run up to the last finished session, one a day (or one a week for "5Y"). While
+// New York trades, a daily chart ends with today's bar at the live price.
 function cnbcChart(s, range) {
   const step = range === "5Y" ? 5 : 1;
   const size = world.chart[s]?.length ?? { "5Y": 522, "3M": 500 }[range] ?? 251;
@@ -89,6 +90,10 @@ function cnbcChart(s, range) {
     close: String(world.chart[s]?.[i] ?? close(i)), volume: 1e6,
     tradeTimeinMills: String(Date.parse(`${dates[dates.length - 1 - (size - 1 - i) * step]}T05:00:00Z`)),
   }));
+  if (step === 1 && isUsMarketOpen()) {
+    const { last } = cnbcQuote(s);
+    priceBars.push({ close: last, volume: 1e5, tradeTimeinMills: String(Date.parse(`${nyClock().date}T05:00:00Z`)) });
+  }
   return { barData: { priceBars } };
 }
 
