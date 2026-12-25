@@ -5,7 +5,7 @@
 import { cls, fmtDate, fmtNum, fmtPct, fmtPrice } from "./format.js";
 import { escHtml, num } from "./safe.js";
 
-const DAY = 864e5;
+const MINUTE = 6e4, DAY = 864e5;
 const FEE_RATE = 0.001; // the books charge 0.1% a side
 
 export function benchmarkTile(benchmark) {
@@ -13,16 +13,21 @@ export function benchmarkTile(benchmark) {
   return `<div class="m-stat"><div class="k">${label}</div><div class="v ${cls(benchmark?.returnPct)}">${fmtPct(benchmark?.returnPct)}</div></div>`;
 }
 
+// Results under different rules are never added together.
+const resultUnder = ({ version, returnPct, trades, winRate }) =>
+  `Version ${num(version)}: ${fmtPct(returnPct)} return, ${num(trades)} closed trade${trades === 1 ? "" : "s"}${winRate == null ? "" : `, ${num(Math.round(winRate * 100))}% won`}.`;
+
 export function bookNotes({ rules, benchmark, createdAt }) {
   const notes = [];
   if (benchmark && benchmark.since - createdAt > DAY) {
     notes.push(`SPY is only recorded from ${fmtDate(benchmark.since)}, and this book started on ${fmtDate(createdAt)}. The two returns cover different periods.`);
   }
-  if (rules && rules.since > createdAt) {
+  if (rules && rules.since - createdAt > MINUTE) { // a new book notes its first rules a moment after it starts
     notes.push(`The rules of this book changed on ${fmtDate(rules.since)} (version ${num(rules.version)}). ${escHtml(rules.note)} Trades before that date followed the old rules.`);
   } else if (rules) {
     notes.push(`Rules version ${num(rules.version)}. ${escHtml(rules.note)}`);
   }
+  if (rules?.history?.length > 1) notes.push(rules.history.map(resultUnder).join(" "));
   return notes.map((note) => `<p class="cat-note">${note}</p>`).join("");
 }
 
@@ -48,7 +53,7 @@ export function pinnedBlock({ positions, pinned }) {
     <div class="table-wrap"><table class="ticker-table">
       <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&amp;L</th><th class="left">Why</th><th></th></tr></thead>
       <tbody>${held.map((x) => {
-        const pnlPct = holdingPnlPct(x);
+        const pnlPct = x.lastPrice == null ? null : (x.qty * x.lastPrice / x.cost - 1) * 100; // like the total above
         return `<tr data-sym="${escHtml(x.symbol)}">
         <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
         <td class="num">$${fmtPrice(x.entryPrice)}</td>

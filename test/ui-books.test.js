@@ -21,8 +21,23 @@ test("a change of rules is dated, and says that earlier trades followed the old 
   const rules = { version: 2, since: LATER, note: "A stock that was just sold is not bought again for 20 hours." };
   assert.equal(text(bookNotes({ rules, createdAt: START })),
     "The rules of this book changed on 2026-12-21 (version 2). A stock that was just sold is not bought again for 20 hours. Trades before that date followed the old rules.");
-  assert.equal(text(bookNotes({ rules, createdAt: LATER + 1 })), "Rules version 2. A stock that was just sold is not bought again for 20 hours.");
   assert.equal(bookNotes({ rules: null, createdAt: START }), "");
+});
+
+test("a new book, which notes its first rules a moment after it starts, has not changed them", () => {
+  const rules = { version: 2, since: LATER + 3, note: "Shares trade only while New York is open." };
+  assert.equal(text(bookNotes({ rules, createdAt: LATER })), "Rules version 2. Shares trade only while New York is open.");
+});
+
+test("results under different rules are shown apart", () => {
+  const history = [
+    { version: 1, since: START, trades: 11, winRate: 0.4545, returnPct: -1.81 },
+    { version: 2, since: LATER, trades: 1, winRate: 1, returnPct: 0.9 },
+    { version: 3, since: LATER + 1, trades: 0, winRate: null, returnPct: 0 },
+  ];
+  const results = (history) => text(bookNotes({ rules: { version: 3, since: LATER, note: "", history }, createdAt: START }));
+  assert.match(results(history), /Version 1: -1\.81% return, 11 closed trades, 45% won\. Version 2: \+0\.90% return, 1 closed trade, 100% won\. Version 3: \+0\.00% return, 0 closed trades\.$/);
+  assert.doesNotMatch(results(history.slice(0, 1)), /return/, "one version has nothing to be kept apart from");
 });
 
 test("missing earnings dates are named beside the risk setting", () => {
@@ -39,9 +54,10 @@ test("profit on a holding counts the cost of selling it", () => {
 test("pinned holdings get their own list, total and close buttons", () => {
   const held = { symbol: "HOLD.AX", name: "Example Index Fund", qty: 3, entryPrice: 75, lastPrice: 73, cost: 225.2, manual: true, reason: "long-term hold" };
   const engine = { symbol: "EXMP", name: "Example Corporation", qty: 1, entryPrice: 120, lastPrice: 128, cost: 120.1 };
-  const pinned = { count: 1, cost: 225.2, value: 218.8, pnl: -6.4, pnlPct: -2.84 };
+  const pinned = { count: 1, cost: 225.2, value: 219, pnl: -6.2, pnlPct: -2.75 };
   const html = pinnedBlock({ positions: [engine, held], pinned });
-  assert.match(text(html), /1 holding, cost \$225\.20, now worth \$218\.80 \(-2\.84%\)/);
+  assert.match(text(html), /1 holding, cost \$225\.20, now worth \$219\.00 \(-2\.75%\)/);
+  assert.match(html, /class="pill down">-2\.75%</, "the same figure in its own row");
   assert.match(html, /<button[^>]+data-close="HOLD\.AX"[^>]*>/);
   assert.doesNotMatch(html, /EXMP/);
 

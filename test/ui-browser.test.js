@@ -49,6 +49,16 @@ for (const width of [390, 360, 320]) {
   });
 }
 
+inChrome("a phone shows the reason for a trade in a few lines, not one word a line", async () => {
+  await openPage(390, 740);
+  const lines = await inPage(() => {
+    const words = document.createRange();
+    words.selectNodeContents(document.querySelector("#paper-positions .paper-why"));
+    return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size;
+  });
+  assert.ok(lines > 0 && lines <= 3, `${lines} lines`);
+});
+
 /* ---------- the two simulated books ---------- */
 inChrome("the header follows the server's clock, not the feed", async () => {
   assert.ok(server.api["/api/dashboard"].stocks.indices.every((index) => index.marketState === "REGULAR"), "the feed says every index is trading");
@@ -70,6 +80,12 @@ inChrome("pinned holdings are listed apart from the engine's own positions", asy
   const symbols = (table) => inPage((table) => [...document.querySelectorAll(`${table} .sym`)].map((cell) => cell.textContent), table);
   assert.deepEqual(await symbols("#paper-positions"), ["EXMP"]);
   assert.deepEqual(await symbols("#paper-pinned"), ["HOLD.AX"]);
+});
+
+inChrome("a pinned holding that was closed is marked in the trade history, which the trade count leaves it out of", async () => {
+  await openPage();
+  const symbolCells = () => inPage(() => [...document.querySelectorAll("#paper-trades tbody td:first-child")].map((cell) => cell.innerText.split(/\s+/)));
+  assert.deepEqual(await symbolCells(), [["SOLD"], ["PAST.AX", "pinned"]]);
 });
 
 /* ---------- asking the server to change something ---------- */

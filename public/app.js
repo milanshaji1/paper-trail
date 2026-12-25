@@ -531,7 +531,7 @@ function renderPaper(p) {
   trT.innerHTML = closed.length ? `
     <thead><tr><th class="left">Symbol</th><th>In</th><th>Out</th><th>P&L</th><th class="left">Exit reason</th><th>Closed</th></tr></thead>
     <tbody>${closed.slice(0, 25).map((t) => `<tr data-sym="${escHtml(t.symbol)}">
-      <td class="left"><span class="sym">${escHtml(t.symbol)}</span></td>
+      <td class="left"><div class="sym-cell"><span class="sym">${escHtml(t.symbol)}</span>${t.manual ? `<span class="nm">pinned</span>` : ""}</div></td>
       <td class="num">$${fmtPrice(t.entryPrice)}</td>
       <td class="num">$${fmtPrice(t.exitPrice)}</td>
       <td class="num ${cls(t.pnl)}"><span class="pill ${cls(t.pnl)}">${fmtPct(t.pnlPct)}</span></td>
