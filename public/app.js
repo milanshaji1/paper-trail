@@ -810,7 +810,7 @@ async function renderWatchlist() {
     const q = quotes[i];
     const tr = el("tr");
     if (!q) {
-      tr.innerHTML = `<td class="left"><span class="sym">${escHtml(sym)}</span></td><td colspan="5" class="hint">not found</td><td><button class="remove-btn" data-sym="${escHtml(sym)}">✕</button></td>`;
+      tr.innerHTML = `<td class="left"><span class="sym">${escHtml(sym)}</span></td><td colspan="5" class="hint">not found</td><td><button class="remove-btn" data-sym="${escHtml(sym)}" aria-label="Remove ${escHtml(sym)} from the watchlist">✕</button></td>`;
     } else {
       const o = q.opportunity || {};
       tr.innerHTML = `
@@ -820,7 +820,7 @@ async function renderWatchlist() {
         <td class="num">${fmtNum(q.rsi, 0)}</td>
         <td class="num"><span class="score-badge ${cssToken(o.tone || "neutral")}">${num(o.score)}</span></td>
         <td>${sparkline(q.spark)}</td>
-        <td><button class="remove-btn" data-sym="${escHtml(q.symbol)}">✕</button></td>`;
+        <td><button class="remove-btn" data-sym="${escHtml(q.symbol)}" aria-label="Remove ${escHtml(q.symbol)} from the watchlist">✕</button></td>`;
       tr.querySelectorAll("td:not(:last-child)").forEach((td) => (td.onclick = () => openDetail(q.symbol)));
     }
     tb.appendChild(tr);

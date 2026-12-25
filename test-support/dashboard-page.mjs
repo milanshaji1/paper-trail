@@ -1,6 +1,7 @@
 // The dashboard in a real page, for tests. It runs in headless Chrome and gets
 // the made-up replies in test/fixtures/api.json from a small local server, so
 // nothing outside this machine is contacted. CHROME_PATH can name the browser.
+// Importing this file starts both. The tests are skipped if Chrome cannot start.
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,6 +9,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { test, after } from "node:test";
 
 /* ---------- the server ---------- */
 const PUBLIC = new URL("../public/", import.meta.url);
@@ -57,7 +59,7 @@ function receive({ id, error, result }) {
   else resolve?.(result);
 }
 
-export async function start() {
+async function start() {
   const program = [
     process.env.CHROME_PATH,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -93,7 +95,7 @@ async function attach() {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 }
 
-export async function stop() {
+async function stop() {
   listener.close();
   listener.closeAllConnections();
   if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
@@ -102,6 +104,10 @@ export async function stop() {
   }
   if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
+
+const skip = await start().then(() => false, (err) => err.message);
+after(stop);
+export const inChrome = (name, fn) => test(name, { skip, timeout: 60e3 }, fn);
 
 /* ---------- the page ---------- */
 export async function openPage(width = 1440, height = 900) {
@@ -122,6 +128,13 @@ export async function until(what, check) {
     if (await check()) return;
   }
   throw new Error(`gave up waiting until ${what}`);
+}
+
+const KEYS = { Tab: ["Tab", 9], Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27], Space: [" ", 32, " "] };
+export async function press(code) {
+  const [key, windowsVirtualKeyCode, text] = KEYS[code];
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
 }
 
 export const click = (selector) => inPage((selector) => document.querySelector(selector).click(), selector);

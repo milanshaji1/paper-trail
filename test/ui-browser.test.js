@@ -1,12 +1,7 @@
 // Checks that need a real page. They are skipped where Chrome cannot be started.
 
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { server, start, stop, send, openPage, inPage, until, click, textOf } from "../test-support/dashboard-page.mjs";
-
-const skip = await start().then(() => false, (err) => err.message);
-after(stop);
-const inChrome = (name, fn) => test(name, { skip, timeout: 60e3 }, fn);
+import { inChrome, server, send, openPage, inPage, until, click, textOf } from "../test-support/dashboard-page.mjs";
 
 /* ---------- layout ---------- */
 inChrome("every panel sits in the main column on a wide screen", async () => {
