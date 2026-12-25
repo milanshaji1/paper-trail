@@ -174,6 +174,12 @@ test("a stop is filled no better than where the candle opened or closed", () => 
   assert.equal(follow([[1, 1, 1, 1], [1, 1, 0.02, 0.05]]).closed[0].grossPct, -95, "fell straight through it");
 });
 
+test("one trade at an absurd price inside a candle is neither a win nor a peak", () => {
+  const { open: [p] } = follow([[1, 1, 1, 1], [1, 71, 1, 1.02]]);
+  assert.equal(p?.peakPrice, 1.02);
+  assert.equal(follow([[1, 1, 1, 1], [1, 14, 1, 12]]).closed[0].reason, "target", "a jump that holds is real");
+});
+
 test("the candle a trade opened in counts only by its close", () => {
   assert.equal(follow([[0.5, 3, 0.5, 1], [1, 1.1, 1, 1.1]]).open.length, 1, "its high and low may be from before the entry");
   assert.equal(follow([[1, 1, 0.1, 0.1]]).closed[0].reason, "stop");

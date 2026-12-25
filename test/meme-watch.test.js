@@ -87,14 +87,16 @@ test("a trade opened under the first rules still ends at the price of the run", 
 });
 
 test("without candles a trade waits a day before the price of the run is used", (t) => {
-  const world = { pools: [mine(0.4)] };
-  const waiting = runHolding(t, { rules: 2, openedAt: Date.now() - 10 * HOUR }, world);
-  assert.equal(waiting.open.lastPrice, 1);
-  assert.equal(waiting.stats.unmarkedPositions, 1);
+  for (const candles of [{}, { "0xmine": [] }]) {
+    const world = { pools: [mine(0.4)], candles };
+    const waiting = runHolding(t, { rules: 2, openedAt: Date.now() - 10 * HOUR }, world);
+    assert.equal(waiting.open.lastPrice, 1);
+    assert.equal(waiting.stats.unmarkedPositions, 1);
 
-  const { closed } = runHolding(t, { rules: 2, openedAt: Date.now() - 30 * HOUR }, world);
-  assert.equal(closed.reason, "stop");
-  assert.equal(closed.exitMethod, "spot");
+    const { closed } = runHolding(t, { rules: 2, openedAt: Date.now() - 30 * HOUR }, world);
+    assert.equal(closed?.reason, "stop");
+    assert.equal(closed.exitMethod, "spot");
+  }
 });
 
 test("candles reach back to the entry, however long a trade may be held", async (t) => {
