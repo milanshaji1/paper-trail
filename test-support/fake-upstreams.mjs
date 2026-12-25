@@ -1,0 +1,136 @@
+// Stand-ins for every outside service the server talks to, so tests run offline
+// and give the same answer every time.
+//
+// `world` is plain data. A test changes it between calls to move a price, break a
+// chart or take a provider down. Loading this file replaces the global fetch;
+// requests to this machine still go through, so tests can call the app itself.
+
+import net from "node:net";
+
+const DAY = 864e5;
+const realFetch = globalThis.fetch;
+const realNow = Date.now;
+
+const BITCOIN = {
+  id: "bitcoin", symbol: "btc", name: "Bitcoin", current_price: 80_000, market_cap_rank: 1,
+  price_change_percentage_24h_in_currency: 1, price_change_percentage_7d_in_currency: 1,
+};
+
+export const world = {
+  members: { 500: 503, 400: 400, 600: 601 }, // size of each index list
+  down: new Set(),        // "quotes", "charts", "coins", "wikipedia", "news", "earnings"
+  noQuote: new Set(),     // symbols CNBC leaves out of its answer
+  noChart: new Set(),     // symbols whose chart request fails
+  quote: {},              // symbol -> fields that replace the default CNBC quote
+  drift: {},              // symbol -> daily growth used to draw its chart
+  chart: {},              // symbol -> closes, oldest first, used instead of a drawn chart
+  coins: [BITCOIN],
+  rss: "<rss></rss>",
+  earnings: {},           // symbol -> report date
+  calls: [],              // every upstream request, newest last
+};
+
+// Tests that depend on the time of day set the clock; null gives the real one back.
+export function setClock(t) {
+  Date.now = t == null ? realNow : () => t;
+}
+
+// The app listens on every network address. In tests it stays on this machine.
+const listen = net.Server.prototype.listen;
+net.Server.prototype.listen = function (...args) {
+  return listen.apply(this, args.map((a) => (a === "0.0.0.0" ? "127.0.0.1" : a)));
+};
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+const basePrice = (s) => 20 + (hash(s) % 300);
+const nyDate = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
+const priceOf = (s) => Number(world.quote[s]?.last ?? basePrice(s));
+
+function cnbcQuote(s) {
+  const price = priceOf(s);
+  return {
+    symbol: s, code: 0, name: `${s} Inc`, last: String(price), previous_day_closing: String(price),
+    change_pct: `${((hash(s) % 400) - 200) / 100}%`, volume: String(1e6 + (hash(s) % 9e6)),
+    tendayavgvol: "5M", pcttendayvol: "1", yrhiprice: String(price * 1.3), yrloprice: String(price * 0.7),
+    currencyCode: "USD", exchange: "NYSE", curmktstatus: "REG_MKT", last_time: nyDate(Date.now() - DAY),
+    ...world.quote[s],
+  };
+}
+
+// Bars run up to yesterday, one a day (or one a week for the ten-year range).
+function cnbcChart(s, range) {
+  const step = range === "5Y" ? 7 : 1;
+  const size = range === "5Y" ? 522 : range === "3M" ? 500 : 251;
+  const drift = world.drift[s] ?? 0.001;
+  const closes = world.chart[s]
+    ?? Array.from({ length: size }, (_, i) => priceOf(s) * Math.exp(-drift * (size - 1 - i)) * (1 + 0.004 * Math.sin(i)));
+  return {
+    barData: {
+      priceBars: closes.map((c, i) => ({
+        close: String(c), volume: 1e6,
+        tradeTimeinMills: String(Date.now() - (closes.length - i) * step * DAY),
+      })),
+    },
+  };
+}
+
+function wikipediaTable(page) {
+  const [key, size] = Object.entries(world.members).find(([k]) => page.includes(k)) ?? ["500", 503];
+  const prefix = { 500: "A", 400: "B", 600: "C" }[key];
+  const letter = (n) => String.fromCharCode(65 + (n % 26));
+  const rows = Array.from({ length: size }, (_, i) => {
+    const sym = prefix + letter(i) + letter(Math.floor(i / 26)) + "Q";
+    return `<tr><td>${sym}</td><td>${sym} Corp</td></tr>`;
+  });
+  return `<table id="constituents"><tr><th>Symbol</th></tr>${rows.join("")}</table>`;
+}
+
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(input);
+  if (["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) return realFetch(input, init);
+  world.calls.push({ host: url.host, path: url.pathname, query: url.searchParams, headers: init.headers ?? {} });
+  const fail = (name) => { if (world.down.has(name)) throw new Error(`${name} unavailable`); };
+
+  switch (url.host) {
+    case "quote.cnbc.com": {
+      fail("quotes");
+      const symbols = url.searchParams.get("symbols").split("|").filter((s) => !world.noQuote.has(s));
+      return json({ FormattedQuoteResult: { FormattedQuote: symbols.map(cnbcQuote) } });
+    }
+    case "ts-api.cnbc.com": {
+      fail("charts");
+      const symbol = url.searchParams.get("symbol");
+      if (world.noChart.has(symbol)) throw new Error("timeout");
+      return json(cnbcChart(symbol, url.pathname.split("/").pop().replace(".json", "")));
+    }
+    case "api.coingecko.com": {
+      if (world.down.has("coins")) return json({}, 429);
+      if (url.pathname.endsWith("/coins/markets")) {
+        const ids = url.searchParams.get("ids")?.split(",");
+        const size = Number(url.searchParams.get("per_page") ?? 100);
+        return json(ids ? world.coins.filter((c) => ids.includes(c.id)) : world.coins.slice(0, size));
+      }
+      if (url.pathname.endsWith("/global")) return json({ data: { total_market_cap: { usd: 3e12 } } });
+      return json({ coins: [] });
+    }
+    case "en.wikipedia.org": {
+      fail("wikipedia");
+      return url.pathname.startsWith("/wiki/") ? new Response(wikipediaTable(url.pathname)) : json({}, 404);
+    }
+    case "news.google.com": {
+      fail("news");
+      return new Response(world.rss);
+    }
+    case "finnhub.io": {
+      if (world.down.has("earnings")) return json({}, 429);
+      const symbol = url.searchParams.get("symbol");
+      if (!url.pathname.includes("earnings")) return json([]);
+      const date = world.earnings[symbol];
+      return json({ earningsCalendar: date ? [{ symbol, date }] : [] });
+    }
+    default:
+      return json({}, 404);
+  }
+};

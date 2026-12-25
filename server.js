@@ -9,6 +9,7 @@
 
 import "./lib/config.js"; // loads optional .env keys before anything reads them
 import express from "express";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,16 +47,18 @@ function convictionCtx(q, extra = {}) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 4000;
+// Where the books and saved lists live. Tests point this at a temporary folder.
+const DATA_DIR = process.env.PAPERTRAIL_DATA_DIR || path.join(__dirname, "data");
 
 // Simulated paper-trading autopilot (fake money — validates the app's signals).
-const paper = new PaperEngine({ file: path.join(__dirname, "data", "paper.json") });
+const paper = new PaperEngine({ file: path.join(DATA_DIR, "paper.json") });
 
 // H1 traded forward: 12-1 momentum, top 15, monthly, no stops. Its own book, so
 // it can be compared head-to-head with the breakout autopilot and with SPY.
 // The backtest said H1 has an edge but was inflated by survivorship + hindsight.
 // This is the honest test: picks made before the outcome is known.
 const momentum = new MomentumEngine({
-  file: path.join(__dirname, "data", "momentum.json"),
+  file: path.join(DATA_DIR, "momentum.json"),
   topN: 15,
   rebalanceDays: 28,
 });
@@ -682,8 +685,7 @@ function lanUrls(port) {
   return out;
 }
 
-// Bind to 0.0.0.0 so other devices on the network (your phone) can reach it.
-const server = app.listen(PORT, "0.0.0.0", async () => {
+async function onListening() {
   console.log("\n  \x1b[33m▁▂▃▅▂▇\x1b[0m  PAPERTRAIL is live\n");
   console.log(`  On this Mac:   http://localhost:${PORT}`);
   const lan = lanUrls(PORT);
@@ -719,10 +721,10 @@ const server = app.listen(PORT, "0.0.0.0", async () => {
   // Self-gates on isDue(); the actual rebalance only fires every 28 days.
   schedule(refreshMomentum, 6 * 60 * 60_000, 60_000);
   schedule(refreshWatchers, 5 * 60_000, 2_500);
-});
+}
 
 // Friendly message instead of a stack trace if the port is taken.
-server.on("error", (err) => {
+function onListenError(err) {
   if (err.code === "EADDRINUSE") {
     console.error(`\n  PaperTrail may already be running — port ${PORT} is in use.`);
     console.error(`  • Just open http://localhost:${PORT} in your browser, or`);
@@ -730,4 +732,20 @@ server.on("error", (err) => {
     process.exit(1);
   }
   throw err;
-});
+}
+
+// True for "node server.js", false when a test imports this file.
+function isMain() {
+  try {
+    return createRequire(import.meta.url).resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
+  // Bind to 0.0.0.0 so other devices on the network (your phone) can reach it.
+  app.listen(PORT, "0.0.0.0", onListening).on("error", onListenError);
+}
+
+export { app };
