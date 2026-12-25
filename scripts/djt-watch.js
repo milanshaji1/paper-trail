@@ -6,7 +6,7 @@
 //   node scripts/djt-watch.js             # live
 //
 // Designed to be run from a schedule, with hours between runs if need be. Exits
-// non-zero only on a total failure — a single dead source is logged, not fatal.
+// non-zero only on a total failure: a single dead source is logged, not fatal.
 
 // Load .env before anything reads process.env. Without this the watcher
 // runs fine but silently never sends: GitHub Actions injects secrets as real

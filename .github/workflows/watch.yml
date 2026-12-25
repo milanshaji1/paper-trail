@@ -1,6 +1,6 @@
 name: Watch
 
-# Runs whether or not the Mac is awake, which is the whole point — most of the
+# Runs whether or not the Mac is awake, which is the whole point: most of the
 # posts worth catching land overnight AEST.
 #
 # One workflow rather than two so the watchers cannot race each other pushing
@@ -50,7 +50,7 @@ jobs:
           node-version: "24"
 
       # State lives on an orphan `djt-data` branch. Absent on the very first
-      # run, which is fine — the watchers bootstrap themselves. If it is there
+      # run, which is fine: the watchers bootstrap themselves. If it is there
       # and cannot be read, this fails and nothing is saved over it.
       - name: Restore state
         id: restore
