@@ -16,7 +16,7 @@ test("the result leads with the median and the range over the samples", () => {
 });
 
 test("the result says how the samples were drawn", () => {
-  assert.match(read(reply), /Each sample is 30 stocks drawn at random from a pool of 90 \(seed 20261223\)/);
+  assert.match(read(reply), /Each sample is 30 stocks drawn at random from a pool of 90 \(seed 20261223\)\. The samples share stocks, so the real spread is wider\./);
   assert.match(read(reply), /300 trading days, low risk\./);
 });
 

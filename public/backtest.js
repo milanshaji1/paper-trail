@@ -27,7 +27,7 @@ function range(samples) {
 
 function sampling({ samples, universe }) {
   return samples
-    ? `Each sample is ${num(samples.size)} stocks drawn at random from a pool of ${num(samples.pool)} (seed ${num(samples.seed)}).`
+    ? `Each sample is ${num(samples.size)} stocks drawn at random from a pool of ${num(samples.pool)} (seed ${num(samples.seed)}). The samples share stocks, so the real spread is wider.`
     : `This is one sample of ${num(universe)} stocks. Another ${num(universe)} could give a different answer.`;
 }
 

@@ -82,6 +82,7 @@ test("a radar trade whose recorded price was not real is shown apart, with the r
   assert.equal(text(radarNotes({ rules: { stopPct: -40 }, excluded })), "Left out of the figures: UNREAL at +6581.40%. Its own pool never traded at that price.");
 });
 
-test("a radar feed from before the rules had versions gets no notes", () => {
+test("a radar feed that says less about its rules still gets a scorecard", () => {
   assert.equal(radarNotes({ rules: { stopPct: -40 } }), "");
+  assert.match(text(radarNotes({ byRules: [{ version: 1, closedCount: 2 }] })), /^Version 1 is counted apart: 2 closed trades\./);
 });

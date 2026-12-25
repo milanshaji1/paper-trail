@@ -1,6 +1,7 @@
-/* What the two simulated books show beside their own figures: the index over
-   the same period, the date their rules changed, and holdings the engine did
-   not choose. A field the server leaves out shows as a dash, or not at all. */
+/* What the simulated books show beside their own figures: the index over the
+   same period, the results under older and newer rules, trades that are left
+   out, and holdings that the engine did not choose. A field the server leaves
+   out shows as a dash, or not at all. */
 
 import { cls, fmtDate, fmtNum, fmtPct, fmtPrice } from "./format.js";
 import { escHtml, num } from "./safe.js";
@@ -16,7 +17,7 @@ export function benchmarkTile(benchmark) {
   return `<div class="m-stat"><div class="k">${label}</div><div class="v ${cls(benchmark?.returnPct)}">${fmtPct(benchmark?.returnPct)}</div></div>`;
 }
 
-// Results under different rules are never added together.
+// What a book did under one version of its rules.
 const resultUnder = ({ version, returnPct, trades, winRate }) =>
   `Version ${num(version)}: ${fmtPct(returnPct)} return, ${closedTrades(trades)}${winRate == null ? "" : `, ${num(Math.round(winRate * 100))}% won`}.`;
 
@@ -39,7 +40,7 @@ export function bookNotes({ rules, benchmark, createdAt }) {
 export function radarNotes({ rules, byRules = [], excluded = [] }) {
   const notes = [];
   if (rules?.version) notes.push(`These figures are for trades opened under version ${num(rules.version)} of the rules. ${escHtml(rules.note)}`);
-  for (const other of byRules.filter(({ version }) => version !== rules.version)) {
+  for (const other of byRules.filter(({ version }) => version !== rules?.version)) {
     const results = other.winRate == null ? "" : `, ${num(other.winRate)}% won, median ${fmtPct(other.medianReturnPct)}`;
     notes.push(`Version ${num(other.version)} is counted apart${other.since ? `, since ${fmtDate(other.since)}` : ""}: ${closedTrades(other.closedCount)}${results}. ${escHtml(other.note)}`);
   }
