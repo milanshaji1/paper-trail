@@ -5,9 +5,11 @@ const app = document.querySelector(".app");
 const main = document.querySelector("main");
 const panel = document.querySelector("#modal");
 
-/* ---------- the menu ---------- */
-// In a narrow window it shows only the numbers. Keep the names.
+/* ---------- names ---------- */
+// In a narrow window the menu shows only numbers. Keep its names.
 for (const link of document.querySelectorAll(".nav-item")) link.setAttribute("aria-label", link.querySelector(".nav-label").textContent);
+// An icon adds nothing to the name of the button it sits in.
+for (const icon of document.querySelectorAll("svg:not([aria-label])")) icon.setAttribute("aria-hidden", "true");
 
 /* ---------- opening a stock ---------- */
 // Cards and table rows open a stock when they are clicked. Give each one a place
