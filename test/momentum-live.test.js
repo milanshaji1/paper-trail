@@ -190,3 +190,14 @@ test("trades made under the old rules and the new ones are kept apart", () => {
   assert.deepEqual(history.map((r) => [r.version, r.trades]), [[1, 1], [2, 0]], "OLD was bought under version 1");
   assert.ok(Math.abs(history[0].returnPct + 10) < 1e-9);
 });
+
+test("the book is compared with holding SPY since it began", () => {
+  const e = engine();
+  assert.equal(e.summary().benchmark, null);
+  e.mark({ SPY: 100 }, DAY);
+  e.mark({ SPY: { price: 110 } }, 2 * DAY);
+  assert.ok(Math.abs(e.summary().benchmark.returnPct - 10) < 1e-9);
+  assert.equal(e.summary().benchmark.since, DAY);
+  e.reset();
+  assert.equal(e.summary().benchmark, null);
+});

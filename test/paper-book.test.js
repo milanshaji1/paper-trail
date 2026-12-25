@@ -6,6 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { needsSpyStart, startSpy } from "../lib/book.js";
+import { computeEntry } from "../lib/conviction.js";
 import { PaperEngine } from "../lib/paper.js";
 
 const DAY = 864e5;
@@ -202,6 +204,54 @@ test("coins trade at any hour", () => {
   assert.equal(e.state.positions.length, 1);
 });
 
+// ---------- breakouts ----------
+// A share in an uptrend that has traded as high as 100, with the entry plan the app
+// itself would write. RSI is 70, so it is never in the buy zone.
+const climber = (price, over = {}) => {
+  const { rsi = 70, rating = 4, high = Math.max(100, price), ...rest } = over;
+  const c = { price, sma20: 94, sma50: 92, sma200: 85, rsi, fiftyTwoWeekHigh: high, pctFrom52wHigh: (price / high - 1) * 100 };
+  return { symbol: "ACME", name: "Acme Corp", price, sma50: 92, conviction: { rating, score: 70 }, entry: computeEntry(c), ...rest };
+};
+const walk = (e, ...quotes) => {
+  quotes.forEach((q, i) => e.evaluate({ stocks: [q], now: (i + 1) * DAY }));
+  return e.state.positions;
+};
+
+test("a rise above the 52-week high is bought as a breakout", () => {
+  assert.equal(climber(95).entry.verdict, "WAIT_BREAKOUT");
+  assert.deepEqual(walk(engine(), climber(95), climber(98)), [], "not yet");
+  const [pos] = walk(engine(), climber(95), climber(98), climber(101));
+  assert.equal(pos.kind, "breakout");
+  assert.equal(pos.entryPrice, 101);
+  assert.match(pos.reason, /\$100/);
+});
+
+test("a breakout is still a breakout when the price is also in the buy zone", () => {
+  const steps = [climber(95, { rsi: 60, rating: 3 }), climber(98, { rsi: 60, rating: 3 }), climber(101, { rsi: 60 })];
+  assert.equal(steps[2].entry.verdict, "BUY_NOW");
+  assert.equal(walk(engine(), ...steps)[0].kind, "breakout");
+  assert.equal(walk(engine({ risk: "medium" }), ...steps)[0].kind, "buyzone", "medium risk does not take breakouts");
+});
+
+test("a high that was passed on an earlier day is not chased", () => {
+  // The app was off for a week, or a reverse split lifted the price scale. Either way
+  // the last close is already above the level.
+  const e = engine();
+  assert.deepEqual(walk(e, climber(95), climber(120, { prevClose: 115 }), climber(121, { prevClose: 99 })), []);
+});
+
+test("each high counts once, and only while the share is worth buying", () => {
+  assert.deepEqual(walk(engine(), climber(95), climber(101, { rating: 3 }), climber(102)), [], "it was not good enough on the day");
+  const falling = climber(80, { entry: { verdict: "AVOID", levels: {} } });
+  assert.deepEqual(walk(engine(), climber(95), falling, climber(101)), [], "the plan was called off");
+});
+
+test("a level is remembered through a restart", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "paper-")), "paper.json");
+  walk(engine({ file }), climber(95));
+  assert.equal(walk(engine({ file }), climber(101))[0].kind, "breakout");
+});
+
 // ---------- which rules a trade was made under ----------
 test("trades made under the old rules and the new ones are kept apart", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "paper-")), "paper.json");
@@ -232,4 +282,35 @@ test("a new book has only ever used the current rules", () => {
   assert.deepEqual(e.summary().rules.history.map((r) => r.version), [2]);
   e.reset();
   assert.deepEqual(e.summary().rules.history.map((r) => r.version), [2]);
+});
+
+// ---------- compared with the market ----------
+test("the book is compared with holding SPY since it began", () => {
+  const e = engine();
+  assert.equal(e.summary().benchmark, null, "nothing to compare with yet");
+  e.evaluate({ stocks: [{ symbol: "SPY", price: 100 }], now: DAY });
+  e.evaluate({ stocks: [{ symbol: "SPY", price: 110 }], now: 2 * DAY });
+  const { symbol, returnPct, since } = e.summary().benchmark;
+  assert.equal(symbol, "SPY");
+  assert.ok(Math.abs(returnPct - 10) < 1e-9);
+  assert.equal(since, DAY);
+  e.reset();
+  assert.equal(e.summary().benchmark, null);
+});
+
+test("a book that began before the comparison existed does not start it late", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "paper-")), "paper.json");
+  const createdAt = Date.parse("2026-12-10T21:00:00-05:00");
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1, createdAt, startingCash: 100_000, cash: 100_000, risk: "high",
+    positions: [], closed: [], equityHistory: [{ t: createdAt, equity: 100_000 }], lastEvalAt: createdAt,
+  }));
+  const e = engine({ file });
+  e.evaluate({ stocks: [{ symbol: "SPY", price: 110 }] });
+  assert.equal(needsSpyStart(e.state), true);
+  assert.equal(e.summary().benchmark, null, "today's price is not where it began");
+  startSpy(e.state, [["2026-12-09", 90], ["2026-12-10", 100], ["2026-12-11", 105]]);
+  assert.equal(needsSpyStart(e.state), false);
+  assert.ok(Math.abs(e.summary().benchmark.returnPct - 10) < 1e-9);
+  assert.equal(e.summary().benchmark.since, createdAt);
 });

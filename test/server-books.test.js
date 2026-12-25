@@ -284,6 +284,30 @@ test("a list that failed at launch is added once Wikipedia answers again", async
   assert.equal(await size(), builtIn + 1504);
 });
 
+// ---------- compared with the market ----------
+test("both books show SPY's return, and an older book starts from SPY's close on its first day", async () => {
+  await refreshStocks();
+  for (const key of ["paper", "momentum"]) {
+    assert.equal((await get("/api/dashboard")).body[key].benchmark.returnPct, 0);
+  }
+
+  // A book from an older version, started two sessions before the last close.
+  delete paper.state.spy;
+  paper.state.createdAt = Date.parse("2026-12-22T20:00:00-05:00");
+  paper.state.equityHistory = [{ t: paper.state.createdAt, equity: 100_000 }];
+  world.quote.SPY = { last: "121", previous_day_closing: "120" };
+  world.chart.SPY = [...Array(497).fill(90), 100, 110, 120]; // ends 22, 23 and 24 December
+  world.noChart.add("SPY");
+  await refreshStocks();
+  assert.equal((await get("/api/paper")).body.benchmark, null, "not known yet");
+  world.noChart.clear();
+  setClock(OPEN + 11 * MINUTE);
+  await refreshStocks();
+  const { returnPct, since } = (await get("/api/paper")).body.benchmark;
+  assert.ok(Math.abs(returnPct - 21) < 1e-9);
+  assert.equal(since, paper.state.createdAt);
+});
+
 // ---------- backtest ----------
 test("a backtest draws its stocks from the whole scan, whatever today's lists show", async () => {
   await loadUniverse();

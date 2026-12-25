@@ -27,6 +27,7 @@ import {
 } from "./lib/cnbc.js";
 import { isDoubtful } from "./lib/splits.js";
 import { isUsMarketOpen } from "./lib/session.js";
+import { needsSpyStart, startSpy } from "./lib/book.js";
 import { localWritesOnly } from "./lib/guard.js";
 import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
@@ -108,20 +109,31 @@ function markMomentum(bars) {
 const logSplit = ({ symbol, ratio }) =>
   log(`${symbol} has split: ${ratio.toFixed(4)} new shares for each old one. Its share count, prices and stop were restated.`);
 
-// Daily closes for any holding whose price has jumped so far that it may have split.
-const splitCharts = new Map(); // symbol -> { at, closes }, so a failing chart is not asked for every minute
+// Two years of daily closes, asked for at most once in ten minutes.
+const closesCache = new Map(); // symbol -> { at, closes }
+async function dailyCloses(sym) {
+  const hit = closesCache.get(sym);
+  if (Date.now() - hit?.at < 10 * 60_000) return hit.closes;
+  const { points } = await fetchChart(sym, "3M").catch(() => ({ points: [] })); // ~2yr daily
+  if (!points.length) log(`no daily chart for ${sym} — trying again in ten minutes`);
+  closesCache.set(sym, { at: Date.now(), closes: datedCloses(points) });
+  return closesCache.get(sym).closes;
+}
+
+// The closes of any holding whose price has jumped so far that it may have split.
 async function chartsForDoubtful() {
   const quotes = new Map(freshStocks().map((q) => [q.symbol, q]));
   const doubtful = [...paper.state.positions, ...momentum.state.positions]
     .filter((p) => !p.isCrypto && isDoubtful(p, quotes.get(p.symbol)))
     .map((p) => p.symbol);
-  for (const sym of new Set(doubtful)) {
-    if (Date.now() - splitCharts.get(sym)?.at < 10 * 60_000) continue;
-    const { points } = await fetchChart(sym, "3M").catch(() => ({ points: [] })); // ~2yr daily
-    splitCharts.set(sym, { at: Date.now(), closes: datedCloses(points) });
-    if (!points.length) log(`${sym} may have split. Its chart is needed to tell, so it is left alone for now.`);
-  }
-  return new Map([...splitCharts].map(([sym, { closes }]) => [sym, closes]));
+  const bars = new Map();
+  for (const sym of new Set(doubtful)) bars.set(sym, await dailyCloses(sym));
+  return bars;
+}
+
+// A book from before the comparison with SPY starts at SPY's close before it began.
+async function fillBenchmarks() {
+  for (const { state } of [paper, momentum]) if (needsSpyStart(state)) startSpy(state, await dailyCloses("SPY"));
 }
 
 // Spot FX for the non-USD listings the book holds. Quoted as USD per 1 unit of
@@ -307,6 +319,7 @@ async function refreshStocks() {
     if (foreign && foreign !== foreignNames) log(`stocks: left out of the lists, not priced in US dollars: ${foreign}`);
     foreignNames = foreign;
     const bars = await chartsForDoubtful();
+    await fillBenchmarks();
     runPaperCycle(bars);
     markMomentum(bars);
   } catch (err) {
