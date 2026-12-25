@@ -42,7 +42,7 @@ test("results under different rules are shown apart", () => {
 
 test("missing earnings dates are named beside the risk setting", () => {
   assert.match(earningsNote("unavailable"), /^Earnings dates unavailable/);
-  assert.match(earningsNote("partial"), /^Some earnings dates are missing/);
+  assert.match(earningsNote("partial"), /do not buy them until the dates are known/);
   for (const fine of ["ok", undefined, null]) assert.equal(earningsNote(fine), "");
 });
 
@@ -84,5 +84,6 @@ test("a radar trade whose recorded price was not real is shown apart, with the r
 
 test("a radar feed that says less about its rules still gets a scorecard", () => {
   assert.equal(radarNotes({ rules: { stopPct: -40 } }), "");
+  assert.equal(radarNotes({ rules: null, byRules: null, excluded: null }), "");
   assert.match(text(radarNotes({ byRules: [{ version: 1, closedCount: 2 }] })), /^Version 1 is counted apart: 2 closed trades\./);
 });

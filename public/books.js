@@ -37,14 +37,14 @@ export function bookNotes({ rules, benchmark, createdAt }) {
 
 // The radar's scorecard covers one version of its rules, and leaves out trades
 // whose recorded price was not real.
-export function radarNotes({ rules, byRules = [], excluded = [] }) {
+export function radarNotes({ rules, byRules, excluded }) {
   const notes = [];
   if (rules?.version) notes.push(`These figures are for trades opened under version ${num(rules.version)} of the rules. ${escHtml(rules.note)}`);
-  for (const other of byRules.filter(({ version }) => version !== rules?.version)) {
+  for (const other of (byRules || []).filter(({ version }) => version !== rules?.version)) {
     const results = other.winRate == null ? "" : `, ${num(other.winRate)}% won, median ${fmtPct(other.medianReturnPct)}`;
     notes.push(`Version ${num(other.version)} is counted apart${other.since ? `, since ${fmtDate(other.since)}` : ""}: ${closedTrades(other.closedCount)}${results}. ${escHtml(other.note)}`);
   }
-  for (const { symbol, netPct, why } of excluded) {
+  for (const { symbol, netPct, why } of excluded || []) {
     notes.push(`Left out of the figures: ${escHtml(symbol)} at ${fmtPct(netPct)}. ${escHtml(why)}`);
   }
   return paragraphs(notes);
@@ -52,7 +52,7 @@ export function radarNotes({ rules, byRules = [], excluded = [] }) {
 
 export function earningsNote(earnings) {
   if (earnings === "unavailable") return "Earnings dates unavailable, so the low and medium settings cannot check for upcoming reports.";
-  if (earnings === "partial") return "Some earnings dates are missing, so the low and medium settings cannot check every stock for upcoming reports.";
+  if (earnings === "partial") return "Earnings dates could not be loaded for some stocks. The low and medium settings do not buy them until the dates are known.";
   return "";
 }
 

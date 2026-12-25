@@ -72,22 +72,7 @@ inChrome("both books show SPY beside their own return, and the date their rules 
     assert.match(await textOf(`#${book}-stats`), /SPY since \d{4}-\d\d-\d\d\s+\+2\.17%/i);
     assert.match(await textOf(`#${book}-notes`), /^The rules of this book changed on \d{4}-\d\d-\d\d/);
   }
-  assert.match(await textOf("#paper-earnings"), /^Some earnings dates are missing/);
-});
-
-inChrome("a document that carries a date but no time is not given an age in hours", async () => {
-  await openPage();
-  const [post, order] = await inPage(() => [...document.querySelectorAll("#djt-list .djt-when")].map((when) => when.textContent));
-  assert.match(post, / ago$/);
-  assert.match(order, /^\d{4}-\d\d-\d\d$/);
-});
-
-inChrome("the radar's scorecard explains which trades its figures leave out", async () => {
-  await openPage();
-  const notes = await textOf("#book-notes");
-  assert.match(notes, /under version 1 of the rules/);
-  assert.match(notes, /Version 2 is counted apart/);
-  assert.match(notes, /Left out of the figures: UNREAL/);
+  assert.match(await textOf("#paper-earnings"), /^Earnings dates could not be loaded for some stocks/);
 });
 
 inChrome("pinned holdings are listed apart from the engine's own positions", async () => {
@@ -99,8 +84,8 @@ inChrome("pinned holdings are listed apart from the engine's own positions", asy
 
 inChrome("a pinned holding that was closed is marked in the trade history, which the trade count leaves it out of", async () => {
   await openPage();
-  const symbolCells = () => inPage(() => [...document.querySelectorAll("#paper-trades tbody td:first-child")].map((cell) => cell.innerText.split(/\s+/)));
-  assert.deepEqual(await symbolCells(), [["SOLD"], ["PAST.AX", "pinned"]]);
+  const symbols = await inPage(() => [...document.querySelectorAll("#paper-trades tbody td:first-child")].map((cell) => cell.innerText.split(/\s+/)));
+  assert.deepEqual(symbols, [["SOLD"], ["PAST.AX", "pinned"]]);
 });
 
 /* ---------- asking the server to change something ---------- */
@@ -160,6 +145,21 @@ inChrome("the risk setting goes back when a change is cancelled or refused", asy
 });
 
 /* ---------- the watcher feeds ---------- */
+inChrome("a document that carries a date but no time is not given an age in hours", async () => {
+  await openPage();
+  const [post, order] = await inPage(() => [...document.querySelectorAll("#djt-list .djt-when")].map((when) => when.textContent));
+  assert.match(post, / ago$/);
+  assert.match(order, /^\d{4}-\d\d-\d\d$/);
+});
+
+inChrome("the radar's scorecard explains which trades its figures leave out", async () => {
+  await openPage();
+  const notes = await textOf("#book-notes");
+  assert.match(notes, /under version 1 of the rules/);
+  assert.match(notes, /Version 2 is counted apart/);
+  assert.match(notes, /Left out of the figures: UNREAL/);
+});
+
 const watchers = (t, change) => {
   const page = server.api["/api/dashboard"];
   t.after(() => { server.api["/api/dashboard"] = page; });
