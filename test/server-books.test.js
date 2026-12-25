@@ -1,0 +1,200 @@
+// The server's side of the paper books: what it prices, how often, and what it does
+// when an upstream service fails.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+
+import { server, get, post } from "../test-support/start-app.mjs";
+import { world, setClock } from "../test-support/fake-upstreams.mjs";
+
+const { store, paper, momentum, refreshStocks, refreshCrypto, refreshEnrichment, refreshFx, refreshMomentum, loadUniverse } = server;
+const MINUTE = 60_000;
+// Monday 28 December 2026, 11:00 in New York.
+const OPEN = Date.parse("2026-12-28T11:00:00-05:00");
+
+beforeEach(() => {
+  setClock(OPEN);
+  for (const set of [world.down, world.noQuote, world.noChart]) set.clear();
+  for (const map of [world.quote, world.drift, world.chart]) for (const key of Object.keys(map)) delete map[key];
+  world.coins.length = 1;
+  paper.reset("high");
+  momentum.reset();
+});
+
+const position = (symbol) => paper.state.positions.find((p) => p.symbol === symbol);
+
+// ---------- outages ----------
+test("an outage leaves the last good data on screen with its true age", async () => {
+  await refreshStocks();
+  await refreshCrypto();
+  const before = (await get("/api/dashboard")).body;
+  assert.ok(before.stocks.breadth.total > 100);
+
+  world.down.add("quotes").add("coins");
+  setClock(OPEN + 2 * MINUTE);
+  await refreshStocks();
+  await refreshCrypto();
+  const after = (await get("/api/dashboard")).body;
+  assert.equal(after.stocks.breadth.total, before.stocks.breadth.total);
+  assert.equal(after.stocks.updatedAt, before.stocks.updatedAt);
+  assert.equal(after.crypto.top.length, 1);
+  assert.equal(after.crypto.updatedAt, before.crypto.updatedAt);
+  assert.equal(after.status.stocks, "error");
+});
+
+test("a stock missing from one scan keeps its last quote, but is not traded on it", async () => {
+  await refreshStocks();
+  const total = store.stocks.quotes.length;
+  await post("/api/paper/position", { symbol: "KO", amount: 250 });
+  const price = position("KO").lastPrice;
+
+  world.noQuote.add("KO");
+  setClock(OPEN + MINUTE);
+  await refreshStocks();
+  assert.equal(store.stocks.quotes.length, total);
+  assert.equal(store.stocks.errors, 1);
+  const old = store.stocks.quotes.find((q) => q.symbol === "KO");
+  assert.equal(old.stale, true);
+  old.price = price * 2; // an old quote must not reach the book
+  await refreshCrypto();
+  assert.equal(position("KO").lastPrice, price);
+
+  setClock(OPEN + 90 * MINUTE);
+  await refreshStocks();
+  assert.equal(store.stocks.quotes.some((q) => q.symbol === "KO"), false, "an hour-old quote is dropped");
+});
+
+// ---------- holdings that leave the lists ----------
+test("a pinned fund outside the scan is priced on every cycle", async () => {
+  world.quote.TLT = { last: "80" };
+  assert.equal((await post("/api/paper/position", { symbol: "TLT", amount: 1000 })).status, 200);
+  world.quote.TLT = { last: "60" };
+  await refreshStocks();
+  assert.equal(position("TLT").lastPrice, 60);
+});
+
+test("holdings outside the scan stay out of the movers, the radar and the breadth count", async () => {
+  await refreshStocks();
+  const total = (await get("/api/dashboard")).body.stocks.breadth.total;
+  world.quote.TLT = { last: "80", change_pct: "+40%", volume: "900000000" };
+  await post("/api/paper/position", { symbol: "TLT", amount: 1000 });
+  await refreshStocks();
+  const { stocks } = (await get("/api/dashboard")).body;
+  assert.equal(stocks.breadth.total, total);
+  for (const list of ["gainers", "losers", "mostActive", "opportunities"]) {
+    assert.equal(stocks[list].some((q) => q.symbol === "TLT"), false, list);
+  }
+});
+
+test("a holding that leaves the lists still gets new charts, so its exit rules work", async () => {
+  paper.state.positions.push({ symbol: "KO", name: "Coca-Cola", qty: 100, entryPrice: 100, lastPrice: 100, cost: 10_010, stop: 90, openedAt: OPEN, kind: "buyzone" });
+  world.quote.KO = { last: "100", change_pct: "0%", volume: "1" }; // on no list
+  world.drift.KO = -0.004; // the trend has broken: price is far below its 200-day average
+  await refreshStocks();
+  await refreshEnrichment();
+  await refreshStocks();
+  assert.equal(position("KO"), undefined, "it should have been sold");
+  assert.equal(paper.state.closed.at(-1).symbol, "KO");
+});
+
+test("a held coin that leaves the top 50 is still priced, by its id", async () => {
+  paper.state.positions.push({ symbol: "ENA", name: "Ethena", isCrypto: true, coinId: "ethena", qty: 1000, entryPrice: 0.5, lastPrice: 0.5, cost: 500.5, stop: 0.425, openedAt: OPEN, kind: "buyzone" });
+  for (let i = 1; i < 50; i++) world.coins.push({ id: `coin-${i}`, symbol: `c${i}`, name: `Coin ${i}`, current_price: 1 });
+  world.coins.push({ id: "ethena", symbol: "ena", name: "Ethena", current_price: 0.48, price_change_percentage_7d_in_currency: -1 });
+  await refreshCrypto();
+  assert.equal(position("ENA").lastPrice, 0.48);
+  assert.equal((await get("/api/dashboard")).body.crypto.top.length, 50);
+});
+
+test("a coin held since before ids were saved is found by ticker and name", async () => {
+  paper.state.positions.push({ symbol: "ENA", name: "Ethena", isCrypto: true, qty: 1000, entryPrice: 0.5, lastPrice: 0.5, cost: 500.5, stop: 0.425, openedAt: OPEN, kind: "buyzone" });
+  for (let i = 1; i < 50; i++) world.coins.push({ id: `coin-${i}`, symbol: `c${i}`, name: `Coin ${i}`, current_price: 1 });
+  world.coins.push({ id: "fake-ena", symbol: "ena", name: "Enamel", current_price: 7 });
+  world.coins.push({ id: "ethena", symbol: "ena", name: "Ethena", current_price: 0.48, price_change_percentage_7d_in_currency: -1 });
+  await refreshCrypto();
+  assert.equal(position("ENA").lastPrice, 0.48);
+  assert.equal(position("ENA").coinId, "ethena");
+});
+
+// ---------- currencies ----------
+test("an Australian share is converted from the currency CNBC reports", async () => {
+  world.quote["CBA.AX"] = { last: "160", currencyCode: "AUD" };
+  world.quote["AUD="] = { last: "0.65", currencyCode: undefined };
+  await refreshFx();
+  const { status, body } = await post("/api/paper/position", { symbol: "CBA.AX", amount: 1040 });
+  assert.equal(status, 200);
+  assert.ok(Math.abs(body.position.qty - 10) < 1e-9, "US$1,040 buys 10 shares at A$160 and 0.65");
+});
+
+test("a currency that cannot be converted is refused in plain words", async () => {
+  world.quote.SQ = { last: "0.15", currencyCode: "THB" };
+  const { status, body } = await post("/api/paper/position", { symbol: "SQ", amount: 250 });
+  assert.equal(status, 400);
+  assert.match(body.reason, /THB/);
+  assert.equal(paper.state.positions.length, 0);
+});
+
+test("a scanned stock that is not priced in dollars is left out of the lists", async () => {
+  world.quote.KO = { last: "3.83", currencyCode: "CAD", change_pct: "+60%", volume: "900000000" };
+  await refreshStocks();
+  const { stocks } = (await get("/api/dashboard")).body;
+  for (const list of ["gainers", "mostActive", "opportunities"]) {
+    assert.equal(stocks[list].some((q) => q.symbol === "KO"), false, list);
+  }
+});
+
+// ---------- the momentum book ----------
+test("the momentum book does not sell out when only the short built-in list is there", async () => {
+  await refreshStocks();
+  momentum.state.lastRebalanceAt = OPEN - 40 * 864e5;
+  momentum.state.positions.push({ symbol: "OLD", name: "Old Holding", qty: 10, entryPrice: 50, lastPrice: 50, cost: 500, openedAt: OPEN - 40 * 864e5 });
+  await refreshMomentum();
+  assert.deepEqual(momentum.state.positions.map((p) => p.symbol), ["OLD"]);
+});
+
+// ---------- pinning ----------
+test("a pin is booked at the price now, not at one left over from an outage", async () => {
+  world.quote.KO = { last: "60" };
+  await refreshStocks();
+  world.down.add("quotes");
+  setClock(OPEN + 10 * MINUTE);
+  await refreshStocks();
+  assert.equal((await post("/api/paper/position", { symbol: "KO", amount: 250 })).status, 404);
+
+  world.down.clear();
+  world.quote.KO = { last: "66" };
+  await post("/api/paper/position", { symbol: "KO", amount: 250 });
+  assert.equal(position("KO").entryPrice, 66);
+});
+
+// ---------- requests that make no sense ----------
+test("a numeric ticker gets an answer and does not stop the server", async () => {
+  world.noQuote.add("7203");
+  const { status } = await post("/api/paper/position", { symbol: 7203, amount: 250 });
+  assert.equal(status, 404);
+  assert.equal((await get("/api/health")).body.ok, true);
+});
+
+test("a broken request body gets a short JSON error", async () => {
+  const { status, body } = await post("/api/paper/position", '{"symbol": ');
+  assert.equal(status, 400);
+  assert.equal(typeof body.error, "string");
+  assert.doesNotMatch(body.error, /\n|node_modules/);
+});
+
+test("a risk level that only exists on every object is refused", async () => {
+  assert.equal((await post("/api/paper/reset", { risk: "toString" })).status, 400);
+  assert.equal(paper.state.risk, "high");
+});
+
+// ---------- the list of stocks ----------
+// Last, because the longer list stays for the rest of the run.
+test("a list that failed at launch is added once Wikipedia answers again", async () => {
+  const size = async () => (await get("/api/dashboard")).body.universeSize;
+  const builtIn = await size();
+  world.down.add("wikipedia");
+  await loadUniverse();
+  assert.equal(await size(), builtIn);
+  world.down.clear();
+  await loadUniverse();
+  assert.equal(await size(), builtIn + 1504);
+});

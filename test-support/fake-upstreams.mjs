@@ -30,6 +30,10 @@ export const world = {
   calls: [],              // every upstream request, newest last
 };
 
+// The app pauses between requests to be polite to real services. Skip that here.
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms < 2000 ? 0 : ms, ...args);
+
 // Tests that depend on the time of day set the clock; null gives the real one back.
 export function setClock(t) {
   Date.now = t == null ? realNow : () => t;
@@ -108,9 +112,11 @@ globalThis.fetch = async (input, init = {}) => {
     case "api.coingecko.com": {
       if (world.down.has("coins")) return json({}, 429);
       if (url.pathname.endsWith("/coins/markets")) {
-        const ids = url.searchParams.get("ids")?.split(",");
+        const wanted = (key) => url.searchParams.get(key)?.split(",");
         const size = Number(url.searchParams.get("per_page") ?? 100);
-        return json(ids ? world.coins.filter((c) => ids.includes(c.id)) : world.coins.slice(0, size));
+        if (wanted("ids")) return json(world.coins.filter((c) => wanted("ids").includes(c.id)));
+        if (wanted("symbols")) return json(world.coins.filter((c) => wanted("symbols").includes(c.symbol)));
+        return json(world.coins.slice(0, size));
       }
       if (url.pathname.endsWith("/global")) return json({ data: { total_market_cap: { usd: 3e12 } } });
       return json({ coins: [] });

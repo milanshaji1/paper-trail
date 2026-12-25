@@ -157,3 +157,20 @@ test("summary exposes the strategy label and holdings for the UI", () => {
   assert.equal(s.positions.length, 3);
   assert.ok("nextRebalanceAt" in s);
 });
+
+// ---------- enough of the market to rank ----------
+test("a rebalance is refused when far fewer stocks could be ranked than last time", () => {
+  const e = engine({ topN: 3 });
+  e.rebalance(ranked(1500), 1);
+  const held = e.state.positions.map((p) => p.symbol);
+  assert.equal(e.rebalance(ranked(132, 5000), 1 + 28 * DAY), false);
+  assert.deepEqual(e.state.positions.map((p) => p.symbol), held);
+  assert.equal(e.isDue(1 + 28 * DAY), true, "still due, so it is tried again");
+});
+
+test("a new book waits until the minimum number of stocks can be ranked", () => {
+  const e = engine({ topN: 3, minRanked: 1000 });
+  assert.equal(e.rebalance(ranked(133), 1), false);
+  assert.equal(e.state.positions.length, 0);
+  assert.equal(e.rebalance(ranked(1000), 2), true);
+});

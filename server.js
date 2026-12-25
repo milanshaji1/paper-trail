@@ -15,17 +15,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasFinnhub, fetchAnalyst, fetchEarnings } from "./lib/finnhub.js";
 import { hasFred, fetchMacroIndicators } from "./lib/fred.js";
-import { PaperEngine, RISK_PROFILES } from "./lib/paper.js";
+import { PaperEngine, isRisk, isSameCoin } from "./lib/paper.js";
 import { runBacktest } from "./lib/backtest.js";
 import { MomentumEngine, formationReturn } from "./lib/momentum.js";
 
-import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isForeign } from "./lib/universe.js";
+import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isScanned } from "./lib/universe.js";
 import { fetchScanUniverse } from "./lib/sp500.js";
 import {
   fetchQuotes, fetchSingleQuote, fetchChart, fetchEnrichment,
   rescoreWithEnrichment, mapPool,
 } from "./lib/cnbc.js";
-import { fetchTopCrypto, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
+import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
 import { themesForSymbol, newsSentiment, eventRisk } from "./lib/catalysts.js";
 import { fetchProfile } from "./lib/profile.js";
@@ -61,6 +61,7 @@ const momentum = new MomentumEngine({
   file: path.join(DATA_DIR, "momentum.json"),
   topN: 15,
   rebalanceDays: 28,
+  minRanked: 1000, // of about 1,500: never rebalance from a partial download
 });
 
 // Universe rule, fixed and deliberately dumb: every stock the dashboard tracks.
@@ -69,27 +70,24 @@ async function refreshMomentum() {
   if (!momentum.isDue()) return;
   try {
     log(`momentum[SIM] rebalance due — ranking ${EQUITIES.length} stocks by 12-1 momentum…`);
+    const results = await mapPool(EQUITIES, 4, async (sym) => {
+      const { points } = await fetchChart(sym, "5Y"); // ~10yr weekly
+      return { symbol: sym, momentum: formationReturn(points, (points?.length ?? 0) - 1) };
+    }, 100);
     // Live prices to trade at. The weekly bars are for RANKING only: their last
     // bar is a stale week-close and can sit >15% away from the current market,
     // which would book a fake gain/loss the moment we mark to market.
-    const livePrice = new Map(store.stocks.quotes.filter((q) => q.price > 0).map((q) => [q.symbol, q.price]));
-    const results = await mapPool(EQUITIES, 4, async (sym) => {
-      const { points } = await fetchChart(sym, "5Y"); // ~10yr weekly
-      const i = (points?.length ?? 0) - 1;
-      const m = formationReturn(points, i);
-      const price = livePrice.get(sym);
-      if (m == null || !(price > 0)) return null;
-      return { symbol: sym, name: displayName(sym), price, momentum: m };
-    }, 100);
+    // Ranking takes minutes, so the live prices are read after it.
+    const live = new Map(freshStocks().filter((q) => q.price > 0 && inScan(q)).map((q) => [q.symbol, q.price]));
     const ranked = results
-      .filter((r) => r.ok && r.value)
-      .map((r) => r.value)
+      .filter((r) => r.ok && r.value.momentum != null && live.has(r.value.symbol))
+      .map(({ value }) => ({ ...value, name: displayName(value.symbol), price: live.get(value.symbol) }))
       .sort((a, b) => b.momentum - a.momentum);
     if (momentum.rebalance(ranked, Date.now())) {
       log(`momentum[SIM] rebalanced from ${ranked.length} ranked → top ${momentum.topN}: ` +
           momentum.state.positions.map((p) => p.symbol).join(", "));
     } else {
-      log(`momentum[SIM] skipped — only ${ranked.length} ranked, need ${momentum.topN}`);
+      log(`momentum[SIM] waiting — ${ranked.length} stocks could be ranked, too few to stand for the market`);
     }
   } catch (err) {
     log(`momentum refresh failed: ${err.message}`);
@@ -98,7 +96,7 @@ async function refreshMomentum() {
 
 function markMomentum() {
   const prices = {};
-  for (const q of store.stocks.quotes) if (q.price > 0) prices[q.symbol] = q.price;
+  for (const q of freshStocks()) if (q.price > 0) prices[q.symbol] = q.price;
   if (Object.keys(prices).length) momentum.mark(prices, Date.now());
 }
 
@@ -124,11 +122,18 @@ async function refreshFx() {
   }
 }
 
+// The books only use prices from the last few minutes. Older ones, kept on screen
+// through an outage, never reach them.
+const MAX_PRICE_AGE = 3 * 60_000;
+const isFresh = (snapshot) => Date.now() - snapshot.updatedAt < MAX_PRICE_AGE;
+const freshStocks = () => (isFresh(store.stocks) ? store.stocks.quotes.filter((q) => !q.stale) : []);
+const freshCoins = () => (isFresh(store.crypto) ? [...store.crypto.top, ...heldCoins] : []);
+
 function runPaperCycle() {
   try {
     const actions = paper.evaluate({
-      stocks: store.stocks.quotes,
-      crypto: store.crypto.top || [],
+      stocks: freshStocks(),
+      crypto: freshCoins(),
       fx: fxRates,
       now: Date.now(),
     });
@@ -215,7 +220,11 @@ function applyEnrichment(quote) {
 // With small caps in the universe, liquidity gates keep thin/penny names from
 // polluting the lists: their delayed prints and easy multi-percent swings
 // would otherwise dominate every board.
-function rankEquities(equities) {
+// Only scanned names priced in dollars take part. A pinned fund, or a listing that
+// turns out to be foreign, would be compared on the wrong scale.
+const inScan = (q) => isScanned(q.symbol) && q.currency === "USD";
+function rankEquities(quotes) {
+  const equities = quotes.filter(inScan);
   const liquid = (q, minVol) => (q.price ?? 0) >= 3 && Math.max(q.volume ?? 0, q.avgVol10 ?? 0) >= minVol;
   const byChange = equities.filter((q) => q.changePct != null && liquid(q, 100_000))
     .sort((a, b) => b.changePct - a.changePct);
@@ -231,11 +240,23 @@ function rankEquities(equities) {
   };
 }
 
+const KEEP_QUOTE = 60 * 60_000;
+let foreignNames = "";
+
 async function refreshStocks() {
   try {
-    const quotes = (await fetchQuotes(ALL_STOCK_SYMBOLS)).map(applyEnrichment);
-    const got = new Set(quotes.map((q) => q.symbol));
-    const errors = ALL_STOCK_SYMBOLS.filter((s) => !got.has(s)).length;
+    // Everything the books hold is priced too, even when it is outside the scan.
+    const held = [...paper.state.positions, ...momentum.state.positions].filter((p) => !p.isCrypto).map((p) => p.symbol);
+    const wanted = [...new Set([...ALL_STOCK_SYMBOLS, ...held])];
+    const fresh = await fetchQuotes(wanted);
+    if (!fresh.length) throw new Error("no quotes came back");
+
+    // One failed request drops 40 stocks. Show their last quotes until they return.
+    const got = new Set(fresh.map((q) => q.symbol));
+    const missing = wanted.filter((s) => !got.has(s));
+    const last = new Map([...store.stocks.indices, ...store.stocks.quotes].map((q) => [q.symbol, q]));
+    const kept = missing.map((s) => last.get(s)).filter((q) => q && Date.now() - q.updated < KEEP_QUOTE);
+    const quotes = [...fresh, ...kept.map((q) => ({ ...q, stale: true }))].map(applyEnrichment);
 
     const indices = INDICES
       .map((i) => {
@@ -251,10 +272,13 @@ async function refreshStocks() {
       indices,
       quotes: equities,
       ...rankEquities(equities),
-      errors,
+      errors: missing.length,
     };
-    store.status.stocks = equities.length < EQUITIES.length / 2 ? "degraded" : "ok";
-    log(`stocks: ${equities.length} equities, ${indices.length} indices, ${errors} missing`);
+    store.status.stocks = fresh.length < wanted.length / 2 ? "degraded" : "ok";
+    log(`stocks: ${equities.length} equities, ${indices.length} indices, ${missing.length} missing`);
+    const foreign = equities.filter((q) => isScanned(q.symbol) && !inScan(q)).map((q) => `${q.symbol} (${q.currency})`).join(", ");
+    if (foreign && foreign !== foreignNames) log(`stocks: left out of the lists, not priced in US dollars: ${foreign}`);
+    foreignNames = foreign;
     runPaperCycle();
     markMomentum();
   } catch (err) {
@@ -270,9 +294,11 @@ async function refreshEnrichment() {
     const s = store.stocks;
     const wanted = new Set([
       ...INDICES.map((i) => i.symbol),
+      // The autopilot's holdings come first: its stops and exits need new charts.
+      ...paper.state.positions.filter((p) => !p.isCrypto && !p.manual).map((p) => p.symbol),
       ...[...s.gainers, ...s.losers, ...s.mostActive, ...s.opportunities].map((q) => q.symbol),
     ]);
-    const symbols = [...wanted].slice(0, 60);
+    const symbols = [...wanted].slice(0, 90);
     if (!symbols.length) return;
     const results = await mapPool(symbols, 3, (sym) => fetchEnrichment(sym), 120);
     let ok = 0;
@@ -350,21 +376,38 @@ async function refreshEcon() {
   }
 }
 
+function rateCoin(c) {
+  const ctx = { isCrypto: true, price: c.price, change24h: c.change24h, change7d: c.change7d };
+  c.conviction = computeConviction(ctx);
+  c.entry = computeEntry(ctx);
+  return c;
+}
+
+// Coins the book holds that are no longer in the top 50. They are priced, not listed.
+let heldCoins = [];
+async function fetchHeldCoins(top) {
+  const missing = paper.state.positions.filter((p) => p.isCrypto && !top.some((c) => isSameCoin(p, c)));
+  const ids = missing.filter((p) => p.coinId).map((p) => p.coinId);
+  const symbols = missing.filter((p) => !p.coinId).map((p) => p.symbol.toLowerCase());
+  const found = await Promise.all([
+    ids.length ? fetchCoins({ ids }) : [],
+    symbols.length ? fetchCoins({ symbols }) : [],
+  ]);
+  return found.flat();
+}
+
 async function refreshCrypto() {
   try {
     const [global, topRaw, trending] = await Promise.all([
-      fetchGlobalCrypto().catch(() => null),
-      fetchTopCrypto(50).catch(() => []),
-      fetchTrendingCrypto().catch(() => []),
+      fetchGlobalCrypto().catch(() => store.crypto.global),
+      fetchTopCrypto(50),
+      fetchTrendingCrypto().catch(() => store.crypto.trending),
     ]);
-    const top = topRaw.map((c) => {
-      const ctx = { isCrypto: true, price: c.price, change24h: c.change24h, change7d: c.change7d };
-      c.conviction = computeConviction(ctx);
-      c.entry = computeEntry(ctx);
-      return c;
-    });
+    if (!topRaw.length) throw new Error("no coins came back");
+    const top = topRaw.map(rateCoin);
+    heldCoins = (await fetchHeldCoins(top).catch(() => [])).map(rateCoin);
     store.crypto = { updatedAt: Date.now(), global, top, trending };
-    store.status.crypto = top.length ? "ok" : "degraded";
+    store.status.crypto = "ok";
     log(`crypto: ${top.length} coins, ${trending.length} trending`);
     runPaperCycle();
   } catch (err) {
@@ -419,9 +462,13 @@ function schedule(fn, interval, delay = 0) {
 const app = express();
 app.use(express.static(path.join(__dirname, "public")));
 
+// Express 4 does not catch an error in an async route, and Node exits on one.
+const safe = (route) => (req, res, next) => route(req, res, next).catch(next);
+
 app.get("/api/dashboard", (_req, res) => {
   // Ship rankings + a breadth summary, not all ~500 raw quotes (payload size).
-  const { quotes, ...stocksLite } = store.stocks;
+  const { quotes: priced, ...stocksLite } = store.stocks;
+  const quotes = priced.filter(inScan);
   const adv = quotes.filter((q) => (q.changePct ?? 0) > 0).length;
   const dec = quotes.filter((q) => (q.changePct ?? 0) < 0).length;
   const avg = quotes.length ? quotes.reduce((a, q) => a + (q.changePct ?? 0), 0) / quotes.length : null;
@@ -458,7 +505,7 @@ let backtestCache = { at: 0, risk: null, data: null };
 const BACKTEST_TTL = 30 * 60_000;
 
 app.post("/api/backtest", express.json(), async (req, res) => {
-  const risk = RISK_PROFILES[req.body?.risk] ? req.body.risk : paper.state.risk;
+  const risk = isRisk(req.body?.risk) ? req.body.risk : paper.state.risk;
   if (backtestCache.data && backtestCache.risk === risk && Date.now() - backtestCache.at < BACKTEST_TTL) {
     return res.json({ ...backtestCache.data, cached: true });
   }
@@ -498,36 +545,39 @@ app.get("/api/paper", (_req, res) => res.json(paper.summary()));
 
 // Open a pinned manual position. Simulated money only — same book, same rules
 // for marking, but exempt from the engine's entry and exit logic.
-app.post("/api/paper/position", express.json(), async (req, res) => {
+const refuse = (res, status, reason) => res.status(status).json({ ok: false, reason, error: reason });
+app.post("/api/paper/position", express.json(), safe(async (req, res) => {
   const { symbol, amount, note } = req.body || {};
-  const sym = normalizeSymbol(symbol || "");
-  if (!sym) return res.status(400).json({ ok: false, reason: "symbol required" });
+  const sym = normalizeSymbol(symbol);
+  if (!sym) return refuse(res, 400, "symbol required");
 
-  const held = store.stocks.quotes.find((q) => q.symbol === sym);
-  let price = held?.price;
+  let price = freshStocks().find((q) => q.symbol === sym)?.price;
   if (price == null) {
-    // Not in the cached scan yet — fetch it directly rather than refuse.
+    // Not in the latest scan — fetch it directly rather than refuse.
     const [q] = await fetchQuotes([sym]).catch(() => []);
     price = q?.price;
   }
-  if (price == null) return res.status(404).json({ ok: false, reason: `no price for ${sym}` });
+  if (price == null) return refuse(res, 404, `no price for ${sym}`);
 
   const currency = currencyOf(sym);
   const fxRate = fxRates[currency];
+  if (currency !== "USD" && !FX_SYMBOLS[currency]) {
+    return refuse(res, 400, `${sym} is priced in ${currency}, which PaperTrail cannot convert to US dollars`);
+  }
   if (currency !== "USD" && !(fxRate > 0)) {
-    return res.status(503).json({ ok: false, reason: `no ${currency}/USD rate available yet — try again shortly` });
+    return refuse(res, 503, `no ${currency}/USD rate available yet — try again shortly`);
   }
   const r = paper.openManual({
     symbol: sym, name: displayName(sym), price, notional: Number(amount), note,
     currency, fxRate: fxRate ?? 1,
   });
-  if (!r.ok) return res.status(400).json(r);
+  if (!r.ok) return refuse(res, 400, r.reason);
   log(`paper[SIM] manual open ${sym} $${Number(amount).toFixed(2)} @ ${price}`);
   res.json(r);
-});
+}));
 app.post("/api/paper/reset", express.json(), (req, res) => {
   const risk = req.body?.risk;
-  if (risk != null && !RISK_PROFILES[risk]) {
+  if (risk != null && !isRisk(risk)) {
     return res.status(400).json({ error: `Unknown risk level: ${risk}` });
   }
   paper.reset(risk);
@@ -674,6 +724,13 @@ app.get("/api/history/:symbol", async (req, res) => {
   }
 });
 
+// Errors come back as JSON, like every other answer, and without a stack trace.
+app.use((err, _req, res, _next) => {
+  const badRequest = err.status >= 400 && err.status < 500;
+  if (!badRequest) log(`request failed: ${err.stack}`);
+  res.status(badRequest ? err.status : 500).json({ error: badRequest ? "The request could not be read." : "Something went wrong on the server." });
+});
+
 // This machine's LAN IPv4 addresses — the URLs a phone on the same Wi-Fi uses.
 function lanUrls(port) {
   const out = [];
@@ -685,6 +742,16 @@ function lanUrls(port) {
   return out;
 }
 
+// Expand the scan universe to the live S&P 1500 (large + mid + small caps), so the
+// Opportunity Radar screens the whole investable US market plus the curated
+// momentum/ADR names. If an index list is missing, keep trying in the background.
+async function loadUniverse() {
+  const { list, breakdown, complete } = await fetchScanUniverse({ cacheFile: path.join(DATA_DIR, "universe.json") });
+  registerSymbols(list);
+  console.log(`  Scan universe: \x1b[32m${EQUITIES.length} stocks\x1b[0m (${breakdown.join(" · ")} + curated extras/ADRs)`);
+  if (!complete) setTimeout(loadUniverse, 30 * 60_000).unref();
+}
+
 async function onListening() {
   console.log("\n  \x1b[33m▁▂▃▅▂▇\x1b[0m  PAPERTRAIL is live\n");
   console.log(`  On this Mac:   http://localhost:${PORT}`);
@@ -694,16 +761,7 @@ async function onListening() {
     lan.slice(1).forEach((u) => console.log(`                 ${u}`));
   }
 
-  // Expand the scan universe to the live S&P 1500 (large + mid + small caps)
-  // before the first refresh, so the Opportunity Radar screens the whole
-  // investable US market plus the curated momentum/ADR names.
-  try {
-    const { list, breakdown } = await fetchScanUniverse();
-    registerSymbols(list);
-    console.log(`  Scan universe: \x1b[32m${EQUITIES.length} stocks\x1b[0m (${breakdown.join(" · ")} + curated extras/ADRs)`);
-  } catch (err) {
-    console.log(`  Scan universe: ${EQUITIES.length} stocks \x1b[2m(built-in list — index fetch failed: ${err.message})\x1b[0m`);
-  }
+  await loadUniverse();
   console.log(`  Analyst data:  ${hasFinnhub() ? "\x1b[32mFinnhub key active ✓ (analyst consensus + earnings dates)\x1b[0m" : "\x1b[2mno key (add FINNHUB_API_KEY to .env for analyst consensus)\x1b[0m"}`);
   console.log(`  Macro data:    ${hasFred() ? "\x1b[32mFRED key active ✓ (rates, CPI, yield curve)\x1b[0m" : "\x1b[2mno key (add FRED_API_KEY to .env for real macro series)\x1b[0m"}`);
   console.log("");
@@ -748,4 +806,7 @@ if (isMain()) {
   app.listen(PORT, "0.0.0.0", onListening).on("error", onListenError);
 }
 
-export { app };
+export {
+  app, store, paper, momentum,
+  refreshStocks, refreshEnrichment, refreshCrypto, refreshFx, refreshMomentum, loadUniverse,
+};
