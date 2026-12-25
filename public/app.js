@@ -4,7 +4,7 @@
 // reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
 import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
-import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "./books.js";
+import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock, radarNotes } from "./books.js";
 import { marketLabel, feedLine, notLoaded } from "./status.js";
 import { send } from "./send.js";
 import { backtestHtml } from "./backtest.js";
@@ -334,6 +334,7 @@ function renderBook(book, problem) {
   openUl.innerHTML = "";
   closedUl.innerHTML = "";
   stats.innerHTML = "";
+  $("#book-notes").innerHTML = book ? radarNotes(book) : "";
 
   if (!book) {
     note.style.display = "";

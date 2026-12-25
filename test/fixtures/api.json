@@ -252,15 +252,20 @@
       "rejected": [{ "symbol": "EXCAT", "score": 77, "reasons": ["top-10 hold 93% (max 60%)", "contract source not verified"] }],
       "book": {
         "simulated": true,
-        "rules": { "stopPct": -40, "targetPct": 150, "maxHoldHours": 48, "costPctPerSide": 3 },
+        "rules": { "stopPct": -40, "targetPct": 150, "maxHoldHours": 48, "costPctPerSide": 3, "version": 1, "since": 1786413983898, "note": "Prices were checked only when the watcher ran." },
         "openCount": 1,
-        "closedCount": 171,
+        "closedCount": 170,
         "significant": true,
-        "winRate": 18,
-        "medianReturnPct": -49.1,
-        "bestPct": 6581.4,
+        "winRate": 17,
+        "medianReturnPct": -49.5,
+        "bestPct": 371.2,
         "worstPct": -100,
         "medianMfePct": 0,
+        "byRules": [
+          { "version": 2, "since": 1797870600000, "note": "Exits are read from five-minute candles.", "closedCount": 3, "winRate": 33, "medianReturnPct": -40.2 },
+          { "version": 1, "since": 1786413983898, "note": "Prices were checked only when the watcher ran.", "closedCount": 170, "winRate": 17, "medianReturnPct": -49.5 }
+        ],
+        "excluded": [{ "symbol": "UNREAL", "netPct": 6581.4, "why": "Its own pool never traded at the price it was recorded as sold at." }],
         "open": [{ "symbol": "EXDOG", "band": "high", "unrealisedPct": 12.4, "ageHours": 3.1 }],
         "recent": [{ "symbol": "EXCOIN", "band": "medium", "netPct": -69.5, "mfePct": 59.9, "reason": "time" }, { "symbol": "LONGNAMECOIN", "band": "high", "netPct": 0.1, "mfePct": 8.1, "reason": "unpriceable" }]
       }

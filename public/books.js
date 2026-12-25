@@ -8,6 +8,9 @@ import { escHtml, num } from "./safe.js";
 const MINUTE = 6e4, DAY = 864e5;
 const FEE_RATE = 0.001; // the books charge 0.1% a side
 
+const paragraphs = (notes) => notes.map((note) => `<p class="cat-note">${note}</p>`).join("");
+const closedTrades = (count) => `${num(count)} closed trade${count === 1 ? "" : "s"}`;
+
 export function benchmarkTile(benchmark) {
   const label = benchmark ? `SPY since ${fmtDate(benchmark.since)}` : "SPY buy &amp; hold";
   return `<div class="m-stat"><div class="k">${label}</div><div class="v ${cls(benchmark?.returnPct)}">${fmtPct(benchmark?.returnPct)}</div></div>`;
@@ -15,7 +18,7 @@ export function benchmarkTile(benchmark) {
 
 // Results under different rules are never added together.
 const resultUnder = ({ version, returnPct, trades, winRate }) =>
-  `Version ${num(version)}: ${fmtPct(returnPct)} return, ${num(trades)} closed trade${trades === 1 ? "" : "s"}${winRate == null ? "" : `, ${num(Math.round(winRate * 100))}% won`}.`;
+  `Version ${num(version)}: ${fmtPct(returnPct)} return, ${closedTrades(trades)}${winRate == null ? "" : `, ${num(Math.round(winRate * 100))}% won`}.`;
 
 export function bookNotes({ rules, benchmark, createdAt }) {
   const notes = [];
@@ -28,7 +31,22 @@ export function bookNotes({ rules, benchmark, createdAt }) {
     notes.push(`Rules version ${num(rules.version)}. ${escHtml(rules.note)}`);
   }
   if (rules?.history?.length > 1) notes.push(rules.history.map(resultUnder).join(" "));
-  return notes.map((note) => `<p class="cat-note">${note}</p>`).join("");
+  return paragraphs(notes);
+}
+
+// The radar's scorecard covers one version of its rules, and leaves out trades
+// whose recorded price was not real.
+export function radarNotes({ rules, byRules = [], excluded = [] }) {
+  const notes = [];
+  if (rules?.version) notes.push(`These figures are for trades opened under version ${num(rules.version)} of the rules. ${escHtml(rules.note)}`);
+  for (const other of byRules.filter(({ version }) => version !== rules.version)) {
+    const results = other.winRate == null ? "" : `, ${num(other.winRate)}% won, median ${fmtPct(other.medianReturnPct)}`;
+    notes.push(`Version ${num(other.version)} is counted apart${other.since ? `, since ${fmtDate(other.since)}` : ""}: ${closedTrades(other.closedCount)}${results}. ${escHtml(other.note)}`);
+  }
+  for (const { symbol, netPct, why } of excluded) {
+    notes.push(`Left out of the figures: ${escHtml(symbol)} at ${fmtPct(netPct)}. ${escHtml(why)}`);
+  }
+  return paragraphs(notes);
 }
 
 export function earningsNote(earnings) {

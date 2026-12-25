@@ -75,6 +75,14 @@ inChrome("both books show SPY beside their own return, and the date their rules 
   assert.match(await textOf("#paper-earnings"), /^Some earnings dates are missing/);
 });
 
+inChrome("the radar's scorecard explains which trades its figures leave out", async () => {
+  await openPage();
+  const notes = await textOf("#book-notes");
+  assert.match(notes, /under version 1 of the rules/);
+  assert.match(notes, /Version 2 is counted apart/);
+  assert.match(notes, /Left out of the figures: UNREAL/);
+});
+
 inChrome("pinned holdings are listed apart from the engine's own positions", async () => {
   await openPage();
   const symbols = (table) => inPage((table) => [...document.querySelectorAll(`${table} .sym`)].map((cell) => cell.textContent), table);

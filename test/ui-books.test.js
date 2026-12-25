@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "../public/books.js";
+import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock, radarNotes } from "../public/books.js";
 
 // The words a reader sees: inline tags vanish, other tags separate words.
 const text = (html) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
@@ -65,4 +65,23 @@ test("pinned holdings get their own list, total and close buttons", () => {
   const noTotals = text(pinnedBlock({ positions: [held] }));
   assert.match(noTotals, /HOLD\.AX/, "still listed when the server sends no totals");
   assert.doesNotMatch(noTotals, /not towards the total return/, "which only a server that sends them can promise");
+});
+
+test("the radar's scorecard says which rules its figures belong to, and counts the others apart", () => {
+  const v1 = { version: 1, since: START, note: "Prices were checked at each run.", closedCount: 170, winRate: 17, medianReturnPct: -49.5 };
+  const v2 = { version: 2, since: LATER, note: "Exits are read from candles.", closedCount: 3, winRate: 33, medianReturnPct: -40.2 };
+  assert.equal(text(radarNotes({ rules: v1, byRules: [v2, v1] })),
+    "These figures are for trades opened under version 1 of the rules. Prices were checked at each run. " +
+    "Version 2 is counted apart, since 2026-12-21: 3 closed trades, 33% won, median -40.20%. Exits are read from candles.");
+  const unused = { version: 2, since: null, note: "Exits are read from candles.", closedCount: 0, winRate: null, medianReturnPct: null };
+  assert.match(text(radarNotes({ rules: v1, byRules: [unused, v1] })), /Version 2 is counted apart: 0 closed trades\. Exits are read from candles\.$/);
+});
+
+test("a radar trade whose recorded price was not real is shown apart, with the reason", () => {
+  const excluded = [{ symbol: "UNREAL", netPct: 6581.4, why: "Its own pool never traded at that price." }];
+  assert.equal(text(radarNotes({ rules: { stopPct: -40 }, excluded })), "Left out of the figures: UNREAL at +6581.40%. Its own pool never traded at that price.");
+});
+
+test("a radar feed from before the rules had versions gets no notes", () => {
+  assert.equal(radarNotes({ rules: { stopPct: -40 } }), "");
 });
