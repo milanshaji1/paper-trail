@@ -8,6 +8,7 @@ import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } fr
 import { marketLabel } from "./status.js";
 import { send } from "./send.js";
 import { backtestHtml } from "./backtest.js";
+import { findAlerts } from "./alerts.js";
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -84,6 +85,7 @@ function subBars(sub) {
 const alerts = {
   enabled: localStorage.getItem("mp_alerts") === "1",
   log: JSON.parse(localStorage.getItem("mp_alert_log") || "{}"),
+  levels: JSON.parse(localStorage.getItem("mp_alert_levels") || "{}"),
 };
 
 function alertBellUI() {
@@ -107,7 +109,7 @@ async function toggleAlerts() {
     }
     alerts.enabled = true;
     new Notification("PaperTrail — alerts on", {
-      body: "You'll be notified when a watchlist stock hits its buy zone, breakout trigger, or reports earnings tomorrow. Keep this tab open.",
+      body: "You'll be notified when a watchlist stock reaches its buy zone, dip zone or breakout trigger, or reports earnings tomorrow. Keep this tab open.",
       icon: "/icon-192.png",
     });
   }
@@ -130,25 +132,10 @@ function fireAlert(key, title, body, symbol) {
 
 function checkAlerts(quotes) {
   if (!alerts.enabled || !("Notification" in window) || Notification.permission !== "granted") return;
-  for (const q of quotes) {
-    const en = q?.entry;
-    if (!en || q.price == null) continue;
-    const L = en.levels || {};
-    if (en.verdict === "BUY_NOW" && L.buyZone) {
-      fireAlert(`${q.symbol}|BUY`, `${q.symbol} is in its buy zone`,
-        `${q.name} at $${fmtPrice(q.price)} — zone $${fmtPrice(L.buyZone[0])}–$${fmtPrice(L.buyZone[1])}. ${en.reason || ""}`, q.symbol);
-    } else if (en.verdict === "WAIT_PULLBACK" && L.addZone && q.price <= L.addZone[1]) {
-      fireAlert(`${q.symbol}|DIP`, `${q.symbol} pulled back into its dip zone`,
-        `${q.name} at $${fmtPrice(q.price)} — dip zone $${fmtPrice(L.addZone[0])}–$${fmtPrice(L.addZone[1])}.`, q.symbol);
-    } else if (en.verdict === "WAIT_BREAKOUT" && L.breakoutTrigger && q.price >= L.breakoutTrigger) {
-      fireAlert(`${q.symbol}|BREAKOUT`, `${q.symbol} crossed its breakout trigger`,
-        `${q.name} at $${fmtPrice(q.price)} — above trigger $${fmtPrice(L.breakoutTrigger)}. Watch for a daily close above it on volume.`, q.symbol);
-    }
-    if (q.earnings && q.earnings.daysAway === 1) {
-      fireAlert(`${q.symbol}|EARNINGS`, `${q.symbol} reports earnings tomorrow`,
-        `${q.name} reports ${q.earnings.date}. Expect volatility — results can gap the price.`, q.symbol);
-    }
-  }
+  const { due, levels } = findAlerts(quotes, alerts.levels);
+  alerts.levels = levels;
+  localStorage.setItem("mp_alert_levels", JSON.stringify(levels));
+  for (const { symbol, kind, title, body } of due) fireAlert(`${symbol}|${kind}`, title, body, symbol);
 }
 
 /* ---------- data fetch ---------- */
