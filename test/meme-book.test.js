@@ -232,6 +232,7 @@ test("the trade with an impossible price is shown apart, with the reason, and st
   assert.equal(s.bestPct, -50);
   assert.deepEqual(s.excluded.map((e) => [e.symbol, e.netPct]), [["BASE", 6581.4]]);
   assert.match(s.excluded[0].why, /pool/);
+  assert.equal(s.excluded[0].meanWithItPct, 3265.7);
   assert.equal(b.closed.length, 2);
 });
 
