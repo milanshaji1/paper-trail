@@ -2,25 +2,24 @@
    the same period, the date their rules changed, and holdings the engine did
    not choose. A field the server leaves out shows as a dash, or not at all. */
 
-import { cls, fmtNum, fmtPct, fmtPrice } from "./format.js";
+import { cls, fmtDate, fmtNum, fmtPct, fmtPrice } from "./format.js";
 import { escHtml, num } from "./safe.js";
 
 const DAY = 864e5;
 const FEE_RATE = 0.001; // the books charge 0.1% a side
-const date = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : "—");
 
 export function benchmarkTile(benchmark) {
-  const label = benchmark ? `SPY since <span style="white-space:nowrap">${date(benchmark.since)}</span>` : "SPY buy &amp; hold";
+  const label = benchmark ? `SPY since ${fmtDate(benchmark.since)}` : "SPY buy &amp; hold";
   return `<div class="m-stat"><div class="k">${label}</div><div class="v ${cls(benchmark?.returnPct)}">${fmtPct(benchmark?.returnPct)}</div></div>`;
 }
 
 export function bookNotes({ rules, benchmark, createdAt }) {
   const notes = [];
   if (benchmark && benchmark.since - createdAt > DAY) {
-    notes.push(`SPY is only recorded from ${date(benchmark.since)}, and this book started on ${date(createdAt)}. The two returns cover different periods.`);
+    notes.push(`SPY is only recorded from ${fmtDate(benchmark.since)}, and this book started on ${fmtDate(createdAt)}. The two returns cover different periods.`);
   }
   if (rules && rules.since > createdAt) {
-    notes.push(`The rules of this book changed on ${date(rules.since)} (version ${num(rules.version)}). ${escHtml(rules.note)} Trades before that date followed the old rules.`);
+    notes.push(`The rules of this book changed on ${fmtDate(rules.since)} (version ${num(rules.version)}). ${escHtml(rules.note)} Trades before that date followed the old rules.`);
   } else if (rules) {
     notes.push(`Rules version ${num(rules.version)}. ${escHtml(rules.note)}`);
   }

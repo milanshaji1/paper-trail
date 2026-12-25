@@ -107,7 +107,7 @@ test("ordinary replies are drawn in full", async () => {
     ],
     "/api/quote/EXMP": ["Example Corporation"],
     "/api/analysis/EXMP": ["Example Corporation makes examples.", "Moderate Buy", "ships an example", "Example reasoning for 10 year."],
-    "/api/backtest": ["30 "],
+    "/api/backtest": ["Median of 12 samples: 6.6 points behind SPY"],
   };
   for (const [url, texts] of Object.entries(expected)) {
     const html = await drawnWith(url, api[url]);

@@ -305,6 +305,7 @@ select:focus { outline: none; border-color: var(--amber-line); }
 .m-stat { background: var(--ink-2); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 10px 12px; }
 .m-stat .k { font-family: var(--mono); font-size: 9.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.08em; }
 .m-stat .v { font-family: var(--mono); font-size: 15px; margin-top: 4px; }
+.date { white-space: nowrap; }
 
 .an-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 6px; }
 .an-price { text-align: right; }

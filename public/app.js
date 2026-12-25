@@ -7,6 +7,7 @@ import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
 import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "./books.js";
 import { marketLabel } from "./status.js";
 import { send } from "./send.js";
+import { backtestHtml } from "./backtest.js";
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -1168,39 +1169,15 @@ $("#paper-reset").addEventListener("click", () => {
   }
 });
 /* historical backtest */
-function renderBacktest(r) {
-  const out = $("#backtest-out");
-  if (r.warning) { out.innerHTML = `<p class="bt-warn">${escHtml(r.warning)}</p>`; return; }
-  const m = r.metrics;
-  const beat = r.vsBenchmarkPct >= 0;
-  const span = r.from && r.to ? `${new Date(r.from).toISOString().slice(0, 10)} → ${new Date(r.to).toISOString().slice(0, 10)}` : "";
-  out.innerHTML = `
-    <div class="bt-verdict ${beat ? "good" : "bad"}">
-      ${beat ? "Beat" : "Lost to"} buy-and-hold by <strong>${Math.abs(r.vsBenchmarkPct).toFixed(1)}%</strong>
-      <span class="hint">over ${num(r.days)} trading days · ${num(r.universe)} symbols · ${escHtml(r.risk)} risk${r.cached ? " · cached" : ""}</span>
-    </div>
-    <div class="m-stats" style="margin-top:12px">
-      <div class="m-stat"><div class="k">Strategy return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
-      <div class="m-stat"><div class="k">SPY buy &amp; hold</div><div class="v ${cls(r.benchmark.returnPct)}">${fmtPct(r.benchmark.returnPct)}</div></div>
-      <div class="m-stat"><div class="k">Trades</div><div class="v">${num(m.trades)}</div></div>
-      <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
-      <div class="m-stat"><div class="k">Avg win / loss</div><div class="v" style="font-size:12px"><span class="up">${m.avgWinPct != null ? "+" + m.avgWinPct.toFixed(1) + "%" : "—"}</span> / <span class="down">${m.avgLossPct != null ? m.avgLossPct.toFixed(1) + "%" : "—"}</span></div></div>
-      <div class="m-stat"><div class="k">Profit factor</div><div class="v">${m.profitFactor != null ? m.profitFactor.toFixed(2) : "—"}</div></div>
-      <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>
-      <div class="m-stat"><div class="k">Period</div><div class="v" style="font-size:11px">${span}</div></div>
-    </div>
-    ${r.equityHistory?.length > 1 ? `<div class="paper-chart" style="margin-top:12px">${paperEquityChart(r.equityHistory, r.startingCash)}</div>` : ""}
-    <p class="cat-note">Survivorship bias applies: the universe is today's index members, so companies that failed and were delisted aren't in this history. Real results skew worse than any backtest.</p>`;
-}
-
 async function runBacktest() {
   const btn = $("#backtest-run");
   const out = $("#backtest-out");
   btn.disabled = true;
   btn.textContent = "Running…";
-  out.innerHTML = `<p class="hint">Fetching ~2 years of daily bars and replaying the rules. Takes a few seconds…</p>`;
+  out.innerHTML = `<p class="hint">Fetching past prices and replaying the rules. The first run takes the longest…</p>`;
   try {
-    renderBacktest(await send("/api/backtest", { risk: $("#paper-risk").value }));
+    const r = await send("/api/backtest", { risk: $("#paper-risk").value });
+    out.innerHTML = backtestHtml(r, paperEquityChart(r.equityHistory, r.startingCash));
   } catch (err) {
     out.innerHTML = `<p class="bt-warn">${escHtml(err.message)}</p>`;
   } finally {

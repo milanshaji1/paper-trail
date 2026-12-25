@@ -29,6 +29,11 @@ export function fmtCompact(v) {
   return String(n);
 }
 
+export function fmtDate(ms) {
+  const n = toNumber(ms);
+  return n === null ? "—" : `<span class="date">${new Date(n).toISOString().slice(0, 10)}</span>`;
+}
+
 export function cls(v) {
   const n = toNumber(v);
   return n === null ? "" : n >= 0 ? "up" : "down";
