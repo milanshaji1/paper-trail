@@ -1,17 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "../public/books.js";
-import { marketLabel } from "../public/status.js";
 
 // The words a reader sees: inline tags vanish, other tags separate words.
 const text = (html) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
 const START = Date.UTC(2026, 9, 24), LATER = Date.UTC(2026, 11, 21);
-
-test("the header says whether the US market is open, and nothing when the server did not say", () => {
-  assert.equal(marketLabel({ usOpen: true }), "US market open");
-  assert.equal(marketLabel({ usOpen: false }), "US market closed");
-  for (const missing of [undefined, null, {}]) assert.equal(marketLabel(missing), "—");
-});
 
 test("SPY's return is shown with the date it is measured from", () => {
   assert.equal(text(benchmarkTile({ symbol: "SPY", returnPct: 2.17, since: START })), "SPY since 2026-10-24 +2.17%");

@@ -128,6 +128,30 @@ inChrome("the risk setting goes back when a change is cancelled or refused", asy
   assert.equal(await textOf("#paper-error"), server.refusal);
 });
 
+/* ---------- the watcher feeds ---------- */
+const watchers = (t, change) => {
+  const page = server.api["/api/dashboard"];
+  t.after(() => { server.api["/api/dashboard"] = page; });
+  server.api["/api/dashboard"] = { ...page, ...change, status: { ...page.status, djt: "error", meme: "error" } };
+};
+
+inChrome("a watcher feed that could not be loaded does not look like a quiet day", async (t) => {
+  const nothing = { updatedAt: null, origin: null, stats: {} };
+  watchers(t, { djt: { ...nothing, alerts: [] }, meme: { ...nothing, candidates: [], rejected: [] } });
+  await openPage();
+  for (const list of ["#djt-empty", "#meme-empty", "#book-note"]) assert.match(await textOf(list), /^Could not load this feed/, list);
+  for (const line of ["#djt-updated", "#meme-updated"]) assert.equal(await textOf(line), "could not be loaded", line);
+  const figures = await inPage(() => [...document.querySelectorAll("#djt-stats .v, #meme-stats .v")].map((figure) => figure.textContent));
+  assert.deepEqual(new Set(figures), new Set(["—"]));
+});
+
+inChrome("older watcher data stays on show while its refresh fails", async (t) => {
+  watchers(t, {});
+  await openPage();
+  for (const line of ["#djt-updated", "#meme-updated"]) assert.match(await textOf(line), /^updated .* refresh failing$/, line);
+  assert.ok(await inPage(() => document.querySelectorAll("#djt-list li").length > 0 && document.querySelectorAll("#meme-list li").length > 0));
+});
+
 /* ---------- alerts ---------- */
 inChrome("a watchlist stock that passes its breakout trigger is announced once", async (t) => {
   const quote = server.api["/api/quote/EXMP"];

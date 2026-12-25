@@ -5,7 +5,7 @@
 import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
 import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "./books.js";
-import { marketLabel } from "./status.js";
+import { marketLabel, feedLine, notLoaded } from "./status.js";
 import { send } from "./send.js";
 import { backtestHtml } from "./backtest.js";
 import { findAlerts } from "./alerts.js";
@@ -185,32 +185,28 @@ function render() {
   renderNews(d.news);
   renderPaper(d.paper);
   renderMomentum(d.momentum);
-  renderDjt(d.djt);
-  renderMeme(d.meme);
-  renderBook(d.meme?.book);
+  renderDjt(d.djt, d.status?.djt);
+  renderMeme(d.meme, d.status?.meme);
+  renderBook(d.meme?.book, d.meme && notLoaded(d.meme, d.status?.meme));
 }
 
 /* ---------- DJT Watch ---------- */
 const tickerChips = (syms, tone) =>
   (syms || []).map((s) => `<span class="tkr ${cssToken(tone)}">${escHtml(s)}</span>`).join("");
 
-function renderDjt(djt) {
+function renderDjt(djt, status) {
   if (!djt) return;
   const upd = $("#djt-updated");
-  if (upd) {
-    upd.textContent = djt.updatedAt
-      ? `updated ${ago(djt.updatedAt)} · ${djt.origin === "github" ? "cloud watcher" : djt.origin}`
-      : "watcher has not run yet";
-  }
+  if (upd) upd.textContent = feedLine(djt, status, "watcher");
 
   const st = djt.stats || {};
   const stats = $("#djt-stats");
   if (stats) {
     stats.innerHTML = `
-      <div class="m-stat"><div class="k">Alerts stored</div><div class="v">${(djt.alerts || []).length}</div></div>
+      <div class="m-stat"><div class="k">Alerts stored</div><div class="v">${djt.updatedAt ? (djt.alerts || []).length : "—"}</div></div>
       <div class="m-stat"><div class="k">Last run</div><div class="v">${djt.updatedAt ? ago(djt.updatedAt) : "—"}</div></div>
       <div class="m-stat"><div class="k">New last cycle</div><div class="v">${num(st.lastNew)}</div></div>
-      <div class="m-stat"><div class="k">Telegram</div><div class="v">${st.telegram === "configured" ? "on" : "off"}</div></div>`;
+      <div class="m-stat"><div class="k">Telegram</div><div class="v">${!st.telegram ? "—" : st.telegram === "configured" ? "on" : "off"}</div></div>`;
   }
 
   const ul = $("#djt-list");
@@ -218,7 +214,10 @@ function renderDjt(djt) {
   if (!ul) return;
   ul.innerHTML = "";
   const items = djt.alerts || [];
-  if (empty) empty.style.display = items.length ? "none" : "";
+  if (empty) {
+    empty.style.display = items.length ? "none" : "";
+    empty.textContent = notLoaded(djt, status) || "No alerts yet. The watcher publishes here once it has run.";
+  }
 
   for (const a of items.slice(0, 40)) {
     const c = a.components || {};
@@ -247,23 +246,19 @@ function renderDjt(djt) {
 }
 
 /* ---------- Meme Radar ---------- */
-function renderMeme(meme) {
+function renderMeme(meme, status) {
   if (!meme) return;
   const upd = $("#meme-updated");
-  if (upd) {
-    upd.textContent = meme.updatedAt
-      ? `updated ${ago(meme.updatedAt)} · ${meme.origin === "github" ? "cloud watcher" : meme.origin}`
-      : "radar has not run yet";
-  }
+  if (upd) upd.textContent = feedLine(meme, status, "radar");
 
   const st = meme.stats || {};
   const stats = $("#meme-stats");
   if (stats) {
     stats.innerHTML = `
       <div class="m-stat"><div class="k">Pools scanned</div><div class="v">${num(st.pools)}</div></div>
-      <div class="m-stat"><div class="k">Cleared gate</div><div class="v">${num(st.passedSafety, 0)}</div></div>
-      <div class="m-stat"><div class="k">Rejected</div><div class="v">${num(st.rejectedSafety, 0)}</div></div>
-      <div class="m-stat"><div class="k">Alerted</div><div class="v">${num(st.alerted, 0)}</div></div>`;
+      <div class="m-stat"><div class="k">Cleared gate</div><div class="v">${num(st.passedSafety)}</div></div>
+      <div class="m-stat"><div class="k">Rejected</div><div class="v">${num(st.rejectedSafety)}</div></div>
+      <div class="m-stat"><div class="k">Alerted</div><div class="v">${num(st.alerted)}</div></div>`;
   }
 
   const ul = $("#meme-list");
@@ -271,7 +266,12 @@ function renderMeme(meme) {
   if (ul) {
     ul.innerHTML = "";
     const items = meme.candidates || [];
-    if (empty) empty.style.display = items.length ? "none" : "";
+    if (empty) {
+      empty.style.display = items.length ? "none" : "";
+      empty.textContent = notLoaded(meme, status) || (meme.updatedAt
+        ? "No candidates cleared the safety gate on the last run. That is the normal outcome."
+        : "The radar publishes here once it has run.");
+    }
     for (const c of items.slice(0, 30)) {
       const m = c.metrics || {};
       const s = c.safety || {};
@@ -322,7 +322,7 @@ function renderMeme(meme) {
 }
 
 /* ---------- Radar scorecard (SIMULATED) ---------- */
-function renderBook(book) {
+function renderBook(book, problem) {
   const note = $("#book-note");
   const rules = $("#book-rules");
   const openUl = $("#book-open");
@@ -336,7 +336,7 @@ function renderBook(book) {
 
   if (!book) {
     note.style.display = "";
-    note.textContent = "No simulated trades yet — the scorecard fills in once the radar alerts on something.";
+    note.textContent = problem || "No simulated trades yet — the scorecard fills in once the radar alerts on something.";
     return;
   }
 
