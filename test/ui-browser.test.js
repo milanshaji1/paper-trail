@@ -152,6 +152,50 @@ inChrome("older watcher data stays on show while its refresh fails", async (t) =
   assert.ok(await inPage(() => document.querySelectorAll("#djt-list li").length > 0 && document.querySelectorAll("#meme-list li").length > 0));
 });
 
+/* ---------- refreshing ---------- */
+// Take over the page's timers, so that the test decides when they go off, and
+// count how often each step asks for the dashboard.
+const withTimers = async (t) => {
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.timers = new Map();
+    window.setInterval = (run, ms) => (timers.set(ms, run), ms);
+    window.clearInterval = (ms) => timers.delete(ms);
+    let asked = 0;
+    const reallyFetch = window.fetch;
+    window.fetch = (url) => { if (url === "/api/dashboard") asked++; return reallyFetch(url); };
+    window.during = (step) => { const before = asked; step(); return asked - before; };` });
+  t.after(async () => {
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await inPage(() => localStorage.clear());
+  });
+  return {
+    timer: () => inPage(() => during(() => timers.get(30000)())),
+    hidden: (hidden) => inPage((hidden) => during(() => {
+      Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }), hidden),
+  };
+};
+
+inChrome("a hidden tab does not refresh, and catches up when it is shown", async (t) => {
+  const { timer, hidden } = await withTimers(t);
+  await openPage();
+  assert.equal(await timer(), 1, "on show");
+  assert.equal(await hidden(true), 0);
+  assert.equal(await timer(), 0, "hidden");
+  assert.equal(await hidden(false), 1, "shown again");
+  assert.equal(await timer(), 1, "on show again");
+  assert.equal(await hidden(true) + await hidden(false), 0, "nothing was missed");
+});
+
+inChrome("a hidden tab keeps refreshing while alerts are on", async (t) => {
+  const { timer, hidden } = await withTimers(t);
+  await openPage();
+  await inPage(() => localStorage.setItem("mp_alerts", "1"));
+  await hidden(true);
+  assert.equal(await timer(), 1);
+});
+
 /* ---------- alerts ---------- */
 inChrome("a watchlist stock that passes its breakout trigger is announced once", async (t) => {
   const quote = server.api["/api/quote/EXMP"];

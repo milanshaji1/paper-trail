@@ -50,3 +50,8 @@ export function findAlerts(quotes, levels, now = Date.now()) {
   }
   return { due, levels: Object.fromEntries(kept) };
 }
+
+// Each kind of alert keeps its switch in the browser's storage, as "1" under a
+// name such as mp_alerts.
+export const alertsOn = (stored) =>
+  Object.entries(stored).some(([name, value]) => /^mp_(\w+_)?alerts$/.test(name) && value === "1");

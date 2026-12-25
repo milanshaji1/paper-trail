@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAlerts } from "../public/alerts.js";
+import { alertsOn, findAlerts } from "../public/alerts.js";
 
 const MINUTE = 6e4, DAY = 864e5;
 const quote = (price, verdict, levels = {}, more = {}) => ({ symbol: "EXMP", name: "Example Corporation", price, entry: { verdict, action: verdict, levels }, ...more });
@@ -65,4 +65,9 @@ test("the buy zone and tomorrow's earnings are announced as before", () => {
 
 test("a quote without a price or advice is skipped", () => {
   assert.deepEqual(refreshes(quote(null, "BUY_NOW", { buyZone: [95, 98] }), { symbol: "EXMP", price: 98, entry: null }).kinds.flat(), []);
+});
+
+test("alerts are on when any kind of them is switched on in the browser's storage", () => {
+  for (const stored of [{ mp_alerts: "1" }, { mp_alerts: "0", mp_index_dip_alerts: "1" }]) assert.equal(alertsOn(stored), true);
+  for (const stored of [{}, { mp_alerts: "0" }, { mp_alert_log: "1", mp_watchlist: "1" }]) assert.equal(alertsOn(stored), false);
 });

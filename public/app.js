@@ -8,7 +8,7 @@ import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } fr
 import { marketLabel, feedLine, notLoaded } from "./status.js";
 import { send } from "./send.js";
 import { backtestHtml } from "./backtest.js";
-import { findAlerts } from "./alerts.js";
+import { alertsOn, findAlerts } from "./alerts.js";
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -28,6 +28,7 @@ const state = {
   moverTab: "gainers",
   intervalMs: 30000,
   timer: null,
+  behind: false, // a refresh was skipped while the tab was hidden
   countdown: 30,
   countdownTimer: null,
   watchlist: JSON.parse(localStorage.getItem("mp_watchlist") || "[]"),
@@ -1053,12 +1054,24 @@ function startRefresh() {
   clearInterval(state.timer);
   clearInterval(state.countdownTimer);
   state.countdown = state.intervalMs / 1000;
-  state.timer = setInterval(() => { loadDashboard(); state.countdown = state.intervalMs / 1000; }, state.intervalMs);
+  state.behind = false;
+  state.timer = setInterval(() => {
+    // Nobody sees a hidden tab, but alerts are only checked during a refresh.
+    if (document.hidden && !alertsOn(localStorage)) { state.behind = true; return; }
+    loadDashboard();
+    state.countdown = state.intervalMs / 1000;
+  }, state.intervalMs);
   state.countdownTimer = setInterval(() => {
     state.countdown = Math.max(0, state.countdown - 1);
     $("#countdown").textContent = Math.round(state.countdown);
   }, 1000);
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.behind) return;
+  loadDashboard();
+  startRefresh();
+});
 
 /* ---------- wiring ---------- */
 $("#mover-tabs").addEventListener("click", (e) => {
