@@ -77,6 +77,26 @@ test("runMomentumBacktest picks the strongest names, not the weakest", () => {
   assert.deepEqual(r.holdings.map((h) => h.symbol).sort(), ["S17", "S18", "S19"]);
 });
 
+test("a stock can be left out until the day it joined the index", () => {
+  const books = universe(20);
+  const start = books[19].bars[56].t;
+  books[19].joinedAt = start + 40 * WEEK;
+  const early = runMomentumBacktest({ books, benchmarkBars: riser(96, 1), topN: 3 }); // ends in week 39
+  assert.deepEqual(early.holdings.map((h) => h.symbol).sort(), ["S16", "S17", "S18"]);
+  const later = runMomentumBacktest({ books, benchmarkBars: riser(160, 1), topN: 3 });
+  assert.deepEqual(later.holdings.map((h) => h.symbol).sort(), ["S17", "S18", "S19"]);
+  assert.equal(later.holdings.find((h) => h.symbol === "S19").openedAt, start + 40 * WEEK);
+});
+
+test("the four-week cycle can start in any week", () => {
+  const start = universe(1)[0].bars[56].t;
+  for (const week of [0, 1, 3]) {
+    const r = runMomentumBacktest({ books: universe(20), benchmarkBars: riser(160, 1), topN: 3, firstRebalance: week });
+    assert.equal(r.holdings[0].openedAt, start + week * WEEK);
+    assert.equal(r.from, start, "the period compared with SPY stays the same");
+  }
+});
+
 test("runMomentumBacktest reports rebalances, metrics and a benchmark comparison", () => {
   const r = runMomentumBacktest({ books: universe(20), benchmarkBars: riser(160, 1), topN: 5 });
   assert.ok(r.rebalances > 1);

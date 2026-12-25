@@ -22,7 +22,7 @@ import { MomentumEngine, formationReturn } from "./lib/momentum.js";
 import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isScanned } from "./lib/universe.js";
 import { fetchScanUniverse } from "./lib/sp500.js";
 import {
-  fetchQuotes, fetchSingleQuote, fetchChart,
+  fetchQuotes, fetchSingleQuote, fetchChart, fitsYearRange,
   rescoreWithEnrichment, mapPool, datedCloses,
 } from "./lib/cnbc.js";
 import { ChartStore } from "./lib/charts.js";
@@ -61,7 +61,7 @@ const paper = new PaperEngine({ file: path.join(DATA_DIR, "paper.json") });
 
 // H1 traded forward: 12-1 momentum, top 15, monthly, no stops. Its own book, so
 // it can be compared head-to-head with the breakout autopilot and with SPY.
-// The backtest said H1 has an edge but was inflated by survivorship + hindsight.
+// In the backtest most of H1's edge is hindsight (docs/results/momentum.json).
 // This is the honest test: picks made before the outcome is known.
 const momentum = new MomentumEngine({
   file: path.join(DATA_DIR, "momentum.json"),
@@ -83,7 +83,7 @@ async function rebalanceMomentum() {
     log(`momentum[SIM] rebalance due — ranking ${EQUITIES.length} stocks by 12-1 momentum…`);
     const results = await mapPool(EQUITIES, 3, async (sym) => {
       const { points } = await fetchChart(sym, "5Y"); // ~10yr weekly
-      return { symbol: sym, momentum: formationReturn(points, (points?.length ?? 0) - 1) };
+      return { symbol: sym, momentum: formationReturn(points, points.length - 1), year: points.slice(-53) };
     }, 100);
     // Live prices to trade at. The weekly bars are for RANKING only: their last
     // bar is a stale week-close and can sit >15% away from the current market,
@@ -92,6 +92,7 @@ async function rebalanceMomentum() {
     const live = new Map(freshStocks().filter((q) => q.price > 0 && inScan(q)).map((q) => [q.symbol, q]));
     const ranked = results
       .filter((r) => r.ok && r.value.momentum != null && live.has(r.value.symbol))
+      .filter(({ value: { symbol, year } }) => fitsYearRange(year, live.get(symbol)))
       .map(({ value: { symbol, momentum } }) => {
         const { price, lastClose } = live.get(symbol);
         return { symbol, name: displayName(symbol), price, lastClose, momentum };
@@ -101,7 +102,7 @@ async function rebalanceMomentum() {
       log(`momentum[SIM] rebalanced from ${ranked.length} ranked → top ${momentum.topN}: ` +
           momentum.state.positions.map((p) => p.symbol).join(", "));
     } else {
-      log(`momentum[SIM] waiting — ${ranked.length} stocks ranked, and either that is too few or a holding may have split`);
+      log(`momentum[SIM] waiting: ${ranked.length} stocks ranked, and either that is too few or a holding may have split`);
     }
   } catch (err) {
     log(`momentum refresh failed: ${err.message}`);
@@ -122,7 +123,7 @@ async function dailyCloses(sym) {
   const hit = closesCache.get(sym);
   if (Date.now() - hit?.at < 10 * 60_000) return hit.closes;
   const { points } = await fetchChart(sym, "3M").catch(() => ({ points: [] })); // ~2yr daily
-  if (!points.length) log(`no daily chart for ${sym} — trying again in ten minutes`);
+  if (!points.length) log(`no daily chart for ${sym}, trying again in ten minutes`);
   closesCache.set(sym, { at: Date.now(), closes: datedCloses(points) });
   return closesCache.get(sym).closes;
 }
@@ -608,7 +609,7 @@ app.post("/api/paper/position", express.json(), safe(async (req, res) => {
   const sym = normalizeSymbol(symbol);
   if (!sym) return refuse(res, 400, "symbol required");
 
-  // Not in the latest scan — fetch it directly rather than refuse.
+  // Not in the latest scan: fetch it directly rather than refuse.
   const quote = freshStocks().find((q) => q.symbol === sym) ?? (await fetchQuotes([sym]))[0];
   const price = quote?.price;
   if (price == null) return refuse(res, 404, `no price for ${sym}`);

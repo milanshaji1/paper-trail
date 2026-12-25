@@ -106,7 +106,8 @@ function wikipediaTable(page) {
   const letter = (n) => String.fromCharCode(65 + (n % 26));
   const rows = Array.from({ length: size }, (_, i) => {
     const sym = prefix + letter(i) + letter(Math.floor(i / 26)) + "Q";
-    return `<tr><td>${sym}</td><td>${world.names[sym] ?? `${sym} Corp`}</td></tr>`;
+    const joined = key === "500" ? "<td>1999-01-04</td>" : ""; // only this page has the date
+    return `<tr><td>${sym}</td><td>${world.names[sym] ?? `${sym} Corp`}</td>${joined}</tr>`;
   });
   return `<table id="constituents"><tr><th>Symbol</th></tr>${rows.join("")}</table>`;
 }

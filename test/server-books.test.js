@@ -286,6 +286,20 @@ test("a list that failed at launch is added once Wikipedia answers again", async
   assert.equal(await size(), builtIn + 1504);
 });
 
+test("the momentum book does not buy a rise that is only a fault in the price history", async () => {
+  const weekly = (closeAt) => Array.from({ length: 522 }, (_, i) => closeAt(521 - i)); // weeks ago
+  const priced = (low) => ({ last: "100", previous_day_closing: "100", yrhiprice: "104", yrloprice: low });
+  world.quote.PEP = priced("33"); // rose for real
+  world.chart.PEP = weekly((ago) => 100 * Math.exp(-0.02 * ago));
+  world.quote.KO = priced("93"); // never moved, but its older prices are on another scale
+  world.chart.KO = weekly((ago) => (ago < 20 ? 100 : 20));
+  await loadUniverse();
+  await refreshStocks();
+  await refreshMomentum();
+  const held = momentum.state.positions.map((p) => p.symbol);
+  assert.deepEqual([held.length, held.includes("PEP"), held.includes("KO")], [15, true, false]);
+});
+
 // ---------- compared with the market ----------
 test("both books show SPY's return, and an older book starts from SPY's close on its first day", async () => {
   await refreshStocks();

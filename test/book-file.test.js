@@ -2,9 +2,11 @@
 // cover the ways it could be lost: a damaged file, a reset, or simply getting old.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { PaperEngine } from "../lib/paper.js";
 import { MomentumEngine } from "../lib/momentum.js";
@@ -121,3 +123,15 @@ for (const [name, open] of Object.entries(books)) {
     assert.deepEqual(chart.at(-1), saved.at(-1));
   });
 }
+
+// ---------- two programs at once ----------
+test("the app and a script can save the same file at the same moment", async () => {
+  const file = path.join(folder(), "universe.json");
+  const save = `import { writeJson } from ${JSON.stringify(new URL("../lib/json-file.js", import.meta.url).href)};
+    for (let i = 0; i < 400; i++) writeJson(${JSON.stringify(file)}, { i, fill: "x".repeat(1e4) });`;
+  const run = () => promisify(execFile)(process.execPath, ["--input-type=module", "-e", save]);
+  const done = await Promise.all([run(), run(), run()]);
+  assert.deepEqual(done.map((r) => r.stderr), ["", "", ""]);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).i, 399);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ["universe.json"], "nothing is left behind");
+});

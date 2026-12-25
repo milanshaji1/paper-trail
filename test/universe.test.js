@@ -38,6 +38,7 @@ test("index lists are saved, and used when Wikipedia cannot be reached", async (
   const live = await fetchScanUniverse({ cacheFile: file });
   assert.equal(live.list.length, 1504);
   assert.equal(live.complete, true);
+  assert.deepEqual([live.list[0].joined, live.list[503].joined], ["1999-01-04", undefined], "known for the S&P 500 only");
 
   world.down.add("wikipedia");
   const saved = await fetchScanUniverse({ cacheFile: file });
