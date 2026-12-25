@@ -132,7 +132,7 @@ const pool = (ageMin, lately = 1, change = 0) => {
 };
 
 test("steady trading is not acceleration, however new the pool is", () => {
-  const ages = [6, 10, 15, 30, 60, 300];
+  const ages = [2, 6, 10, 15, 30, 60, 300];
   const flat = ages.map((age) => scoreToken(pool(age)).score);
   assert.ok(Math.max(...flat) - Math.min(...flat) <= 10, flat.join(" "));
   const climbing = ages.map((age) => scoreToken(pool(age, 1, 20)).score);
