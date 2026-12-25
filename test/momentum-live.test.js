@@ -174,3 +174,19 @@ test("a new book waits until the minimum number of stocks can be ranked", () => 
   assert.equal(e.state.positions.length, 0);
   assert.equal(e.rebalance(ranked(1000), 2), true);
 });
+
+test("trades made under the old rules and the new ones are kept apart", () => {
+  const file = tmpFile();
+  const held = { symbol: "OLD", name: "Old", qty: 500, entryPrice: 100, lastPrice: 100, cost: 50_000, openedAt: 1 };
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1, strategy: "12-1 momentum", createdAt: 1, startingCash: 100_000, cash: 40_000, topN: 2, rebalanceDays: 28,
+    positions: [held], closed: [], trims: [], equityHistory: [], lastRebalanceAt: 1, rebalances: 1,
+  }));
+  const e = new MomentumEngine({ file, topN: 2 });
+  e.rebalance([{ symbol: "AAA", price: 10, momentum: 50 }, { symbol: "BBB", price: 20, momentum: 40 }], 40 * 864e5);
+  assert.deepEqual(e.state.positions.map((p) => p.rules), [2, 2]);
+  const { version, history } = e.summary().rules;
+  assert.equal(version, 2);
+  assert.deepEqual(history.map((r) => [r.version, r.trades]), [[1, 1], [2, 0]], "OLD was bought under version 1");
+  assert.ok(Math.abs(history[0].returnPct + 10) < 1e-9);
+});

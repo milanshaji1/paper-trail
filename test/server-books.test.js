@@ -193,7 +193,50 @@ test("the momentum book does not sell out when only the short built-in list is t
   assert.deepEqual(momentum.state.positions.map((p) => p.symbol), ["OLD"]);
 });
 
+// ---------- trading hours ----------
+test("the autopilot waits for New York to open, whatever CNBC's flag says", async () => {
+  store.crypto.top = [];
+  world.drift.KO = 0.002;
+  world.quote.KO = { yrhiprice: "100", last: "100", previous_day_closing: "100", ROETTM: "40", NETPROFTTM: "25", GROSMGNTTM: "60", fpe: "15", eps: "5", feps: "6" };
+  const buy = { rating: 5, score: 90 };
+  const scan = async () => {
+    await refreshStocks();
+    // Make KO a clear buy, so that only the clock decides.
+    Object.assign(store.stocks.quotes.find((q) => q.symbol === "KO"), { conviction: buy, entry: { verdict: "BUY_NOW", levels: { invalidation: 90 } } });
+    await refreshCrypto();
+  };
+  setClock(Date.parse("2026-12-28T08:58:00-05:00"));
+  await scan();
+  assert.equal(store.stocks.quotes.find((q) => q.symbol === "KO").marketState, "REGULAR");
+  assert.equal((await get("/api/dashboard")).body.market.usOpen, false);
+  assert.equal(position("KO"), undefined);
+
+  setClock(OPEN);
+  await scan();
+  assert.equal((await get("/api/dashboard")).body.market.usOpen, true);
+  assert.equal(position("KO")?.kind, "buyzone");
+});
+
 // ---------- pinning ----------
+test("a pinned holding can be closed again", async () => {
+  await refreshStocks();
+  await post("/api/paper/position", { symbol: "KO", amount: 250 });
+  assert.equal((await get("/api/paper")).body.pinned.count, 1);
+  const { status, body } = await post("/api/paper/position/close", { symbol: "ko" });
+  assert.equal(status, 200);
+  assert.equal(body.trade.symbol, "KO");
+  assert.equal(position("KO"), undefined);
+  assert.equal((await post("/api/paper/position/close", { symbol: "KO" })).status, 404);
+});
+
+test("a pin outside the scan has its real name, and its note is plain text", async () => {
+  world.quote.TLT = { last: "80", name: "iShares 20+ Year <b>Treasury</b> Bond ETF" };
+  const { body } = await post("/api/paper/position", { symbol: "TLT", amount: 250, note: "<img src=x onerror=alert(1)>" + "x".repeat(500) });
+  assert.match(body.position.name, /^iShares 20\+ Year/);
+  for (const text of [body.position.name, body.position.reason]) assert.doesNotMatch(text, /[<>]/);
+  assert.ok(body.position.reason.length <= 200);
+});
+
 test("a pin is booked at the price now, not at one left over from an outage", async () => {
   world.quote.KO = { last: "60" };
   await refreshStocks();

@@ -26,6 +26,7 @@ import {
   rescoreWithEnrichment, mapPool, datedCloses, isSameScale,
 } from "./lib/cnbc.js";
 import { isDoubtful } from "./lib/splits.js";
+import { isUsMarketOpen } from "./lib/session.js";
 import { localWritesOnly } from "./lib/guard.js";
 import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
@@ -159,6 +160,7 @@ function runPaperCycle(bars) {
       crypto: freshCoins(),
       fx: fxRates,
       bars,
+      usOpen: isUsMarketOpen(),
       now: Date.now(),
     });
     for (const a of actions) {
@@ -504,6 +506,7 @@ app.get("/api/dashboard", (_req, res) => {
   res.json({
     serverTime: Date.now(),
     status: store.status,
+    market: { usOpen: isUsMarketOpen() },
     universeSize: EQUITIES.length,
     stocks: { ...stocksLite, breadth: { adv, dec, avg, total: quotes.length } },
     crypto: store.crypto,
@@ -594,13 +597,20 @@ app.post("/api/paper/position", express.json(), safe(async (req, res) => {
     return refuse(res, 503, `no ${currency}/USD rate available yet — try again shortly`);
   }
   const r = paper.openManual({
-    symbol: sym, name: displayName(sym), price, notional: Number(amount), note,
+    symbol: sym, name: quote.name, price, notional: Number(amount), note,
     currency, fxRate: fxRate ?? 1, lastClose: quote.lastClose,
   });
   if (!r.ok) return refuse(res, 400, r.reason);
   log(`paper[SIM] manual open ${sym} $${Number(amount).toFixed(2)} @ ${price}`);
   res.json(r);
 }));
+app.post("/api/paper/position/close", express.json(), (req, res) => {
+  const sym = normalizeSymbol(req.body?.symbol);
+  const r = paper.closeManual(sym);
+  if (!r.ok) return refuse(res, 404, r.reason);
+  log(`paper[SIM] manual close ${sym} @ ${r.trade.exitPrice} (P&L $${r.trade.pnl.toFixed(2)})`);
+  res.json(r);
+});
 app.post("/api/paper/reset", express.json(), (req, res) => {
   const risk = req.body?.risk;
   if (risk != null && !isRisk(risk)) {
