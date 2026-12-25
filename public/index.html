@@ -200,6 +200,7 @@
               </div>
             </div>
             <p class="paper-note">Follows the dashboard's own signals with a $100k simulated portfolio, so the system builds a track record you can judge before risking anything real. No brokerage connection; it can never place real trades. Only evaluates while the app is running.</p>
+            <p class="bt-warn" id="paper-error" role="alert"></p>
             <div class="m-stats" id="paper-stats"></div>
             <div class="an-section-label">Equity curve <span class="hint" id="paper-curve-hint"></span></div>
             <div class="paper-chart" id="paper-chart"></div>
@@ -222,6 +223,7 @@
               <button id="momentum-reset" class="danger-btn" title="Wipe the momentum book and start fresh">Reset book</button>
             </div>
             <p class="paper-note">A second, independent strategy running head-to-head with the breakout autopilot above: rank every tracked stock by its 12-month return (skipping the last month), hold the top 15 equal-weight, rebalance every 28 days, with <strong>no stops</strong>. Backtests said this has an edge, but they were inflated by survivorship and hindsight. This is the honest test: picks made before the outcome is known. Judge it over months.</p>
+            <p class="bt-warn" id="momentum-error" role="alert"></p>
             <div class="m-stats" id="momentum-stats"></div>
             <div id="momentum-chart-wrap" style="display:none">
               <div class="an-section-label">Equity curve</div>

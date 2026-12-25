@@ -25,10 +25,19 @@ const fixture = fs.readFileSync(new URL("./fixtures/api.json", import.meta.url),
 const age = Date.now() - JSON.parse(fixture).madeAt;
 const api = JSON.parse(fixture, (key, value) => (typeof value === "number" && value > 1.7e12 ? value + age : value));
 
-const site = http.createServer((req, res) => {
+const posts = []; // what the page asked the server to change
+let refusal = ""; // set this and every such request is turned down with this reason
+
+const site = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   const file = new URL(pathname === "/" ? "index.html" : `.${pathname}`, PUBLIC);
-  if (api[pathname]) res.setHeader("Content-Type", "application/json").end(JSON.stringify(api[pathname]));
+  if (req.method === "POST") {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    posts.push([pathname, req.headers["content-type"], JSON.parse(body || "null")]);
+  }
+  if (req.method === "POST" && refusal) res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify({ error: refusal }));
+  else if (api[pathname]) res.setHeader("Content-Type", "application/json").end(JSON.stringify(api[pathname]));
   else if (fs.existsSync(file)) res.setHeader("Content-Type", TYPES[path.extname(pathname) || ".html"] ?? "text/plain").end(fs.readFileSync(file));
   else res.writeHead(404).end();
 });
@@ -54,16 +63,16 @@ async function inPage(fn, ...args) {
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
 }
-async function until(what, fn, ...args) {
+async function until(what, check) {
   for (const end = Date.now() + 10e3; Date.now() < end; await new Promise((done) => setTimeout(done, 30))) {
-    if (await inPage(fn, ...args)) return;
+    if (await check()) return;
   }
   throw new Error(`gave up waiting until ${what}`);
 }
 async function openPage(width, height = 900) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
   await send("Page.navigate", { url: `http://127.0.0.1:${site.address().port}/` });
-  await until("the page is drawn", () => /^updated/.test(document.querySelector("#last-updated")?.textContent));
+  await until("the page is drawn", () => inPage(() => /^updated/.test(document.querySelector("#last-updated")?.textContent)));
 }
 
 before(async () => {
@@ -128,8 +137,54 @@ for (const width of [390, 360, 320]) {
     assert.equal(await hidden("html"), 0, "pixels hidden to the right of the page");
 
     await inPage(() => document.querySelector(".opp-card:not(.skel)").click());
-    await until("the stock panel is drawn", () => !!document.querySelector(".modal .fallback-chart"));
+    await until("the stock panel is drawn", () => inPage(() => !!document.querySelector(".modal .fallback-chart")));
     assert.equal(await hidden(".modal"), 0, "pixels hidden to the right of the stock panel");
     assert.equal(await hidden(".modal .an-chart"), 0, "pixels hidden to the right of its chart");
   });
 }
+
+const textOf = (selector) => inPage((selector) => document.querySelector(selector).innerText, selector);
+
+/* ---------- asking the server to change something ---------- */
+const answer = (yes) => inPage((yes) => { window.confirm = () => yes; }, yes);
+const click = (selector) => inPage((selector) => document.querySelector(selector).click(), selector);
+const JSON_TYPE = "application/json";
+
+for (const [button, line, request] of [
+  ["#paper-reset", "#paper-error", ["/api/paper/reset", JSON_TYPE, { risk: "low" }]],
+  ["#momentum-reset", "#momentum-error", ["/api/momentum/reset", JSON_TYPE, {}]],
+  ["#backtest-run", "#backtest-out", ["/api/backtest", JSON_TYPE, { risk: "low" }]],
+]) {
+  inChrome(`a refused ${request[0]} says why`, async (t) => {
+    await openPage(1440);
+    await answer(true);
+    posts.length = 0;
+    refusal = "Only the computer that runs PaperTrail can change this.";
+    t.after(() => { refusal = ""; });
+    await click(button);
+    await until("the reason is shown", async () => (await textOf(line)) === refusal);
+    assert.deepEqual(posts, [request]);
+  });
+}
+
+inChrome("the risk setting goes back when a change is cancelled or refused", async (t) => {
+  await openPage(1440);
+  t.after(() => { refusal = ""; });
+  const choose = () => inPage(() => {
+    const select = document.querySelector("#paper-risk");
+    select.focus();
+    select.value = "high";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const goneBack = () => until("the setting is low again", () => inPage(() => document.querySelector("#paper-risk").value === "low"));
+
+  await answer(false);
+  await choose();
+  await goneBack();
+
+  refusal = "Not from this address.";
+  await answer(true);
+  await choose();
+  await goneBack();
+  assert.equal(await textOf("#paper-error"), refusal);
+});

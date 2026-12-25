@@ -4,6 +4,7 @@
 // reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
 import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
+import { send } from "./send.js";
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -1130,12 +1131,19 @@ $("#alerts-toggle").addEventListener("click", toggleAlerts);
 /* paper autopilot controls — risk change or reset both start a fresh book,
    so the track record stays clean for one strategy at a time */
 async function paperReset(risk) {
-  const res = await fetch("/api/paper/reset", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(risk ? { risk } : {}),
-  }).catch(() => null);
-  if (res?.ok) loadDashboard();
+  await change("#paper-error", "/api/paper/reset", { risk });
+  showBookRisk();
+}
+// Ask for a change, say why if it is refused, and show the state that results.
+async function change(errorLine, url, body) {
+  const line = $(errorLine);
+  line.textContent = "";
+  await send(url, body).catch((err) => { line.textContent = err.message; });
+  await loadDashboard();
+}
+// The book has one risk level until a reset. Never leave another one on show.
+function showBookRisk() {
+  if (state.data?.paper) $("#paper-risk").value = state.data.paper.risk;
 }
 $("#paper-reset").addEventListener("click", () => {
   if (confirm("Reset the simulated book? All paper positions and history are wiped.")) {
@@ -1145,7 +1153,6 @@ $("#paper-reset").addEventListener("click", () => {
 /* historical backtest */
 function renderBacktest(r) {
   const out = $("#backtest-out");
-  if (r.error) { out.innerHTML = `<p class="bt-warn">${escHtml(r.error)}</p>`; return; }
   if (r.warning) { out.innerHTML = `<p class="bt-warn">${escHtml(r.warning)}</p>`; return; }
   const m = r.metrics;
   const beat = r.vsBenchmarkPct >= 0;
@@ -1176,14 +1183,9 @@ async function runBacktest() {
   btn.textContent = "Running…";
   out.innerHTML = `<p class="hint">Fetching ~2 years of daily bars and replaying the rules. Takes a few seconds…</p>`;
   try {
-    const r = await fetch("/api/backtest", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ risk: $("#paper-risk").value }),
-    }).then((x) => x.json());
-    renderBacktest(r);
+    renderBacktest(await send("/api/backtest", { risk: $("#paper-risk").value }));
   } catch (err) {
-    out.innerHTML = `<p class="bt-warn">Backtest failed: ${escHtml(err.message)}</p>`;
+    out.innerHTML = `<p class="bt-warn">${escHtml(err.message)}</p>`;
   } finally {
     btn.disabled = false;
     btn.textContent = "Run backtest";
@@ -1191,17 +1193,17 @@ async function runBacktest() {
 }
 $("#backtest-run").addEventListener("click", runBacktest);
 
-$("#momentum-reset").addEventListener("click", async () => {
-  if (!confirm("Reset the momentum book? Its track record is wiped and the 28-day clock restarts.")) return;
-  const res = await fetch("/api/momentum/reset", { method: "POST" }).catch(() => null);
-  if (res?.ok) loadDashboard();
+$("#momentum-reset").addEventListener("click", () => {
+  if (confirm("Reset the momentum book? Its track record is wiped and the 28-day clock restarts.")) {
+    change("#momentum-error", "/api/momentum/reset");
+  }
 });
 
 $("#paper-risk").addEventListener("change", (e) => {
   if (confirm(`Switch autopilot to ${e.target.value} risk? This resets the simulated book so the track record stays clean.`)) {
     paperReset(e.target.value);
   } else {
-    loadDashboard(); // snap the selector back
+    showBookRisk();
   }
 });
 
