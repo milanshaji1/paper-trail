@@ -132,10 +132,11 @@ test("long exposure lists are truncated rather than dumped", () => {
   assert.ok(s.length < 400, `summary should stay readable on a lock screen, got ${s.length} chars`);
 });
 
-test("launch summary states the latency limit rather than implying an edge", () => {
-  const post = { text: "My Official Coin is HERE! Buy $TRUMP now.", source: "truth_social" };
-  const s = explainLaunch(post, detectLaunch(post.text));
+test("launch summary states the measured delay rather than implying an edge", () => {
+  const now = Date.parse("2026-12-10T18:00:00Z");
+  const post = { text: "My Official Coin is HERE! Buy $TRUMP now.", source: "truth_social", ts: now - 40 * 60_000 };
+  const s = explainLaunch(post, detectLaunch(post.text), now);
   assert.match(s, /\$TRUMP/);
-  assert.match(s, /5-20 minutes behind/);
+  assert.match(s, /40 min behind the post/);
   assert.match(s, /not as a chance to be early/i);
 });

@@ -15,6 +15,7 @@ import "../lib/config.js";
 import { fetchAll } from "../lib/djt/sources.js";
 import { scorePost, marketSession, BAND_MEDIUM } from "../lib/djt/impact.js";
 import { detectLaunch, confirmMarket } from "../lib/djt/launch.js";
+import { repeatCheck, LOGGED_CHARS } from "../lib/djt/repeat.js";
 import * as state from "../lib/djt/state.js";
 import * as notify from "../lib/djt/notify.js";
 
@@ -62,7 +63,7 @@ if (bootstrap) {
   process.exit(0);
 }
 
-const recentTexts = s.recentTexts || [];
+const recentTexts = [...(s.recentTexts || [])];
 const alerts = [];
 let sent = 0;
 let sentLaunches = 0;
@@ -70,9 +71,15 @@ const retry = [];
 
 const launches = [];
 
-for (const post of fresh) {
+const isRepeat = repeatCheck(s.alerts);
+const start = (post) => post.text.replace(/\s+/g, " ").slice(0, 90);
+
+// Oldest first. Runs can be hours apart, so a post and its repost often arrive
+// together, and the later one has to be compared with the earlier one.
+for (const post of [...fresh].reverse()) {
   const scored = scorePost(post, { recentTexts });
-  const session = marketSession(post.ts);
+  const session = post.dateOnly ? null : marketSession(post.ts);
+  recentTexts.unshift(post.text);
 
   // A contract address or launchpad link in a presidential post is
   // categorically alert-worthy — it bypasses the scoring bands entirely, since
@@ -80,14 +87,17 @@ for (const post of fresh) {
   const launch = detectLaunch(post.text);
   if (launch.found) {
     log(`  [LAUNCH] ${launch.confidence} — ${launch.reasons.join(" | ")}`);
-    launches.push({ post, launch, session });
+    if (isRepeat(post)) log(`  already alerted on this: ${start(post)}`);
+    else launches.push({ post, launch, session });
     continue;
   }
 
   if (VERBOSE || scored.score >= BAND_MEDIUM) {
-    log(`  [${String(scored.score).padStart(3)}] ${scored.band.padEnd(6)} ${post.sourceLabel} — ${post.text.replace(/\s+/g, " ").slice(0, 90)}`);
+    log(`  [${String(scored.score).padStart(3)}] ${scored.band.padEnd(6)} ${post.sourceLabel} — ${start(post)}`);
   }
-  if (scored.score >= BAND_MEDIUM) alerts.push({ post, scored, session });
+  if (scored.score < BAND_MEDIUM) continue;
+  if (isRepeat(post)) log(`  already alerted on this: ${start(post)}`);
+  else alerts.push({ post, scored, session });
 }
 
 // Launches go out first and on their own path.
@@ -109,16 +119,13 @@ for (const l of launches) {
   }
   state.recordAlert(s, {
     id: l.post.id, ts: l.post.ts, source: l.post.source, sourceLabel: l.post.sourceLabel,
-    url: l.post.url, text: l.post.text.slice(0, 600), session: l.session,
+    url: l.post.url, text: l.post.text.slice(0, LOGGED_CHARS), session: l.session, detectedAt: Date.now(),
     score: 100, band: "high", kind: "launch",
     launch: { confidence: l.launch.confidence, addresses: l.launch.addresses, cashtags: l.launch.cashtags },
     market: l.market, why: l.launch.reasons,
     components: {}, named: [], bullish: [], bearish: [], mechanisms: [], direction: "n/a",
   });
 }
-
-// Oldest first, so a burst arrives in the order he actually posted it.
-alerts.reverse();
 
 for (const a of alerts) {
   if (DRY) {
@@ -141,8 +148,10 @@ for (const a of alerts) {
     source: a.post.source,
     sourceLabel: a.post.sourceLabel,
     url: a.post.url,
-    text: a.post.text.slice(0, 600),
+    text: a.post.text.slice(0, LOGGED_CHARS),
     session: a.session,
+    dateOnly: a.post.dateOnly,
+    detectedAt: Date.now(),
     score: a.scored.score,
     band: a.scored.band,
     components: a.scored.components,
@@ -161,7 +170,7 @@ if (!DRY) {
   state.markSeen(s, posts);
   for (const id of retry) delete s.seen[id]; // re-offer on the next cycle
   if (retry.length) log(`${retry.length} alert(s) held for retry`);
-  s.recentTexts = [...fresh.map((p) => p.text), ...recentTexts].filter(Boolean).slice(0, 60);
+  s.recentTexts = recentTexts.filter(Boolean).slice(0, 60);
   s.lastRun = Date.now();
   s.stats = {
     lastFetched: posts.length,
