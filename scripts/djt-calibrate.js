@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import { scorePost, marketSession, BAND_MEDIUM } from "../lib/djt/impact.js";
 import { loadArchive } from "../lib/djt/archive.js";
+import { detectLaunch } from "../lib/djt/launch.js";
 import { repeatCheck } from "../lib/djt/repeat.js";
 
 const RECENT_DAYS = 90;
@@ -40,7 +41,8 @@ for (let i = 0; i < posts.length; i++) {
   const p = posts[i];
   const recentTexts = posts.slice(i + 1, i + 41).map((x) => x.content || "");
   const r = scorePost({ text: p.content, ts: p.created_at }, { recentTexts });
-  scored.push({ ...r, ts: p.created_at, text: p.content || "", url: p.url });
+  const launch = detectLaunch(p.content || "").found; // alerted on whatever it scores
+  scored.push({ ...r, ts: p.created_at, text: p.content || "", url: p.url, launch });
 }
 
 // The watcher drops an alert that only repeats one from the week before.
@@ -69,7 +71,8 @@ function report(title, from) {
     line("HIGH   (>=70)", sent.filter((s) => s.band === "high")) +
     line("MEDIUM (40-69)", sent.filter((s) => s.band === "medium")) +
     line("ALERTS (medium+)", sent) +
-    `repeats, not sent   : ${all.filter((s) => s.repeat).length}\n\n`
+    `repeats, not sent   : ${all.filter((s) => s.repeat).length}\n` +
+    `token launches      : ${all.filter((s) => s.launch).length}\n\n`
   );
 }
 report("whole archive", Date.parse(posts[posts.length - 1].created_at));
