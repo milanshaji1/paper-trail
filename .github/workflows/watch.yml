@@ -1,18 +1,19 @@
 name: Watch
 
-# The 24/7 half of the system. Runs whether or not the Mac is awake, which is
-# the whole point — most of the posts worth catching land overnight AEST.
+# Runs whether or not the Mac is awake, which is the whole point — most of the
+# posts worth catching land overnight AEST.
 #
 # One workflow rather than two so the watchers cannot race each other pushing
 # the shared state branch.
 #
-# Latency note: GitHub's scheduled runs are best-effort and queue under load, so
-# real-world delay is 5-20 minutes. This is a "what did he just say and what
-# does it hit" tool, not an execution edge.
+# The schedule asks for a run every 5 minutes. GitHub drops most of them when it
+# is busy, so the real gap is hours: `node scripts/watch-cadence.js` prints it.
+# Treat the alerts as a digest of what he said, not as a trading signal. The
+# minutes stay clear of the start of the hour, when GitHub says it is busiest.
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3-58/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

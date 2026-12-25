@@ -16,6 +16,7 @@ import { fetchAll } from "../lib/djt/sources.js";
 import { scorePost, marketSession, BAND_MEDIUM } from "../lib/djt/impact.js";
 import { detectLaunch, confirmMarket } from "../lib/djt/launch.js";
 import { repeatCheck, LOGGED_CHARS } from "../lib/djt/repeat.js";
+import { cadence } from "../lib/djt/cadence.js";
 import * as state from "../lib/djt/state.js";
 import * as notify from "../lib/djt/notify.js";
 
@@ -26,6 +27,7 @@ const VERBOSE = flags.has("--verbose");
 const log = (m) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${m}\n`);
 
 const s = state.load();
+state.recordRun(s, Date.now());
 const bootstrap = state.isBootstrap(s);
 log(`telegram: ${notify.configured() ? "configured" : "NOT configured — alerts will not be delivered"}`);
 
@@ -176,6 +178,7 @@ if (!DRY) {
     lastAlerts: alerts.length,
     lastLaunches: launches.length,
     held: held.length,
+    cadence: cadence(s.runs),
     errors,
     telegram: notify.configured() ? "configured" : "not configured",
   };

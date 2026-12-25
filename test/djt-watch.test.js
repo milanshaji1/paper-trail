@@ -228,3 +228,11 @@ test("posts the run could not read back to are reported", (t) => {
   w.save({ ...w.state(), seen: { ts_older: Date.now() - 100 * HOUR } });
   assert.match(w.run({ posts: [] }), /28\.0 h before the oldest one fetched are not covered/);
 });
+
+test("runs are remembered for 30 days, so the log can say how often the watcher really ran", (t) => {
+  const w = watcher(t);
+  w.save({ ...w.state(), runs: [Date.now() - 40 * 24 * HOUR, Date.now() - 6 * HOUR] });
+  w.run();
+  assert.equal(w.state().runs.length, 2);
+  assert.equal(w.state().stats.cadence.medianGapMin, 360);
+});
