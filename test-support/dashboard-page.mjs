@@ -113,7 +113,11 @@ export const inChrome = (name, fn) => test(name, { skip, timeout: 60e3 }, fn);
 export async function openPage(width = 1440, height = 900) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
   await send("Page.navigate", { url: `http://127.0.0.1:${listener.address().port}/` });
-  await until("the page is drawn", () => inPage(() => /^updated/.test(document.querySelector("#last-updated")?.textContent)));
+  await until("the page is drawn", async () => {
+    const line = await inPage(() => document.querySelector("#last-updated")?.textContent ?? "");
+    if (line.includes("error")) throw new Error(`the page could not draw its data: ${line}`);
+    return line.startsWith("updated");
+  });
 }
 
 // Run a function inside the page and return its result.

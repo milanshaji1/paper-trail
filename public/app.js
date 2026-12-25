@@ -2,7 +2,7 @@
 
 // Every value from the server goes through a formatter or an escaper before it
 // reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
-import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
+import { fmtNum, fmtPrice, fmtPct, fmtCompact, fmtDate, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
 import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock, radarNotes } from "./books.js";
 import { marketLabel, feedLine, notLoaded } from "./status.js";
@@ -229,7 +229,7 @@ function renderDjt(djt, status) {
         <span class="djt-score band-${cssToken(a.band)}">${num(a.score, "?")}</span>
         <span class="djt-src">${escHtml(a.sourceLabel || "")}</span>
         <span class="djt-session">${escHtml(a.session || "")}</span>
-        <span class="djt-when">${escHtml(ago(a.ts))}</span>
+        <span class="djt-when">${a.dateOnly ? fmtDate(a.ts) : escHtml(ago(a.ts))}</span>
       </div>
       <p class="djt-text">${escHtml(String(a.text || "").slice(0, 420))}</p>
       <div class="djt-tickers">

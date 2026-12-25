@@ -225,7 +225,8 @@
           "bullish": ["SMPL", "EXMOM"],
           "bearish": ["LOSS"],
           "why": ["mechanism: Fed / Rates", "names a company"]
-        }
+        },
+        { "ts": 1797948000000, "dateOnly": true, "sourceLabel": "Federal Register", "url": "https://register.example/1", "text": "Example order about tariffs.", "session": null, "score": 51, "band": "medium", "components": { "mechanism": 38, "entities": 5, "modality": 8, "specificity": 0, "novelty": 0 }, "named": [], "bullish": [], "bearish": [], "why": ["mechanism: Tariffs"] }
       ]
     },
     "meme": {

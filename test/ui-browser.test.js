@@ -75,6 +75,13 @@ inChrome("both books show SPY beside their own return, and the date their rules 
   assert.match(await textOf("#paper-earnings"), /^Some earnings dates are missing/);
 });
 
+inChrome("a document that carries a date but no time is not given an age in hours", async () => {
+  await openPage();
+  const [post, order] = await inPage(() => [...document.querySelectorAll("#djt-list .djt-when")].map((when) => when.textContent));
+  assert.match(post, / ago$/);
+  assert.match(order, /^\d{4}-\d\d-\d\d$/);
+});
+
 inChrome("the radar's scorecard explains which trades its figures leave out", async () => {
   await openPage();
   const notes = await textOf("#book-notes");
