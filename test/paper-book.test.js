@@ -206,9 +206,10 @@ test("coins trade at any hour", () => {
 
 // ---------- breakouts ----------
 // A share in an uptrend that has traded as high as 100, with the entry plan the app
-// itself would write. RSI is 70, so it is never in the buy zone.
+// itself would write. It is overbought by the time it nears that high, so it is never
+// in the buy zone.
 const climber = (price, over = {}) => {
-  const { rsi = 70, rating = 4, high = Math.max(100, price), ...rest } = over;
+  const { rsi = price < 97 ? 60 : 72, rating = 4, high = Math.max(100, price), ...rest } = over;
   const c = { price, sma20: 94, sma50: 92, sma200: 85, rsi, fiftyTwoWeekHigh: high, pctFrom52wHigh: (price / high - 1) * 100 };
   return { symbol: "ACME", name: "Acme Corp", price, sma50: 92, conviction: { rating, score: 70 }, entry: computeEntry(c), ...rest };
 };
