@@ -142,6 +142,48 @@ test("a scanned stock that is not priced in dollars is left out of the lists", a
   }
 });
 
+// ---------- splits ----------
+const NEXT_DAY = OPEN + 24 * 60 * MINUTE;
+const hold = (symbol) => paper.state.positions.push({
+  symbol, name: symbol, qty: 12, entryPrice: 900, lastPrice: 1000, cost: 10_810, stop: 850, openedAt: OPEN, kind: "buyzone",
+});
+
+test("a holding keeps its value through a split, even while its chart is a day old", async () => {
+  hold("KO");
+  world.quote.KO = { last: "1000", previous_day_closing: "990" };
+  await refreshStocks();
+  await refreshEnrichment();
+  await refreshStocks();
+  const before = { equity: paper.equity(), stop: position("KO").stop };
+
+  // The next day KO has split 10 for 1. Its average is still the one from yesterday.
+  setClock(NEXT_DAY);
+  world.quote.KO = { last: "100", previous_day_closing: "100" };
+  await refreshStocks();
+  assert.deepEqual(paper.state.closed, []);
+  assert.equal(position("KO").qty, 120);
+  assert.equal(position("KO").lastPrice, 100);
+  assert.ok(Math.abs(position("KO").stop - before.stop / 10) < 1e-9, "the stop moves with the split and nothing else");
+  assert.ok(Math.abs(paper.equity() - before.equity) < 1e-6);
+});
+
+test("a holding is not touched while its chart cannot be reached", async () => {
+  hold("PEP");
+  world.quote.PEP = { last: "1000", previous_day_closing: "990" };
+  await refreshStocks();
+  setClock(NEXT_DAY);
+  world.quote.PEP = { last: "100", previous_day_closing: "100" };
+  world.noChart.add("PEP");
+  await refreshStocks();
+  assert.equal(position("PEP").qty, 12);
+  assert.equal(position("PEP").lastPrice, 1000);
+
+  world.noChart.clear();
+  setClock(NEXT_DAY + 11 * MINUTE);
+  await refreshStocks();
+  assert.equal(position("PEP").qty, 120);
+});
+
 // ---------- the momentum book ----------
 test("the momentum book does not sell out when only the short built-in list is there", async () => {
   await refreshStocks();

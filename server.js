@@ -23,8 +23,9 @@ import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, reg
 import { fetchScanUniverse } from "./lib/sp500.js";
 import {
   fetchQuotes, fetchSingleQuote, fetchChart, fetchEnrichment,
-  rescoreWithEnrichment, mapPool,
+  rescoreWithEnrichment, mapPool, datedCloses, isSameScale,
 } from "./lib/cnbc.js";
+import { isDoubtful } from "./lib/splits.js";
 import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
 import { themesForSymbol, newsSentiment, eventRisk } from "./lib/catalysts.js";
@@ -78,26 +79,47 @@ async function refreshMomentum() {
     // bar is a stale week-close and can sit >15% away from the current market,
     // which would book a fake gain/loss the moment we mark to market.
     // Ranking takes minutes, so the live prices are read after it.
-    const live = new Map(freshStocks().filter((q) => q.price > 0 && inScan(q)).map((q) => [q.symbol, q.price]));
+    const live = new Map(freshStocks().filter((q) => q.price > 0 && inScan(q)).map((q) => [q.symbol, q]));
     const ranked = results
       .filter((r) => r.ok && r.value.momentum != null && live.has(r.value.symbol))
-      .map(({ value }) => ({ ...value, name: displayName(value.symbol), price: live.get(value.symbol) }))
+      .map(({ value: { symbol, momentum } }) => {
+        const { price, lastClose } = live.get(symbol);
+        return { symbol, name: displayName(symbol), price, lastClose, momentum };
+      })
       .sort((a, b) => b.momentum - a.momentum);
     if (momentum.rebalance(ranked, Date.now())) {
       log(`momentum[SIM] rebalanced from ${ranked.length} ranked → top ${momentum.topN}: ` +
           momentum.state.positions.map((p) => p.symbol).join(", "));
     } else {
-      log(`momentum[SIM] waiting — ${ranked.length} stocks could be ranked, too few to stand for the market`);
+      log(`momentum[SIM] waiting — ${ranked.length} stocks ranked, and either that is too few or a holding may have split`);
     }
   } catch (err) {
     log(`momentum refresh failed: ${err.message}`);
   }
 }
 
-function markMomentum() {
-  const prices = {};
-  for (const q of freshStocks()) if (q.price > 0) prices[q.symbol] = q.price;
-  if (Object.keys(prices).length) momentum.mark(prices, Date.now());
+function markMomentum(bars) {
+  const quotes = Object.fromEntries(freshStocks().map((q) => [q.symbol, q]));
+  if (Object.keys(quotes).length) momentum.mark(quotes, Date.now(), bars).forEach(logSplit);
+}
+
+const logSplit = ({ symbol, ratio }) =>
+  log(`${symbol} has split: ${ratio.toFixed(4)} new shares for each old one. Its share count, prices and stop were restated.`);
+
+// Daily closes for any holding whose price has jumped so far that it may have split.
+const splitCharts = new Map(); // symbol -> { at, closes }, so a failing chart is not asked for every minute
+async function chartsForDoubtful() {
+  const quotes = new Map(freshStocks().map((q) => [q.symbol, q]));
+  const doubtful = [...paper.state.positions, ...momentum.state.positions]
+    .filter((p) => !p.isCrypto && isDoubtful(p, quotes.get(p.symbol)))
+    .map((p) => p.symbol);
+  for (const sym of new Set(doubtful)) {
+    if (Date.now() - splitCharts.get(sym)?.at < 10 * 60_000) continue;
+    const { points } = await fetchChart(sym, "3M").catch(() => ({ points: [] })); // ~2yr daily
+    splitCharts.set(sym, { at: Date.now(), closes: datedCloses(points) });
+    if (!points.length) log(`${sym} may have split. Its chart is needed to tell, so it is left alone for now.`);
+  }
+  return new Map([...splitCharts].map(([sym, { closes }]) => [sym, closes]));
 }
 
 // Spot FX for the non-USD listings the book holds. Quoted as USD per 1 unit of
@@ -129,15 +151,17 @@ const isFresh = (snapshot) => Date.now() - snapshot.updatedAt < MAX_PRICE_AGE;
 const freshStocks = () => (isFresh(store.stocks) ? store.stocks.quotes.filter((q) => !q.stale) : []);
 const freshCoins = () => (isFresh(store.crypto) ? [...store.crypto.top, ...heldCoins] : []);
 
-function runPaperCycle() {
+function runPaperCycle(bars) {
   try {
     const actions = paper.evaluate({
       stocks: freshStocks(),
       crypto: freshCoins(),
       fx: fxRates,
+      bars,
       now: Date.now(),
     });
     for (const a of actions) {
+      if (a.type === "split") { logSplit(a); continue; }
       log(`paper[SIM] ${a.type === "open" ? "BUY " : "SELL"} ${a.symbol} @ $${a.price}${a.reason ? ` — ${a.reason}` : ""}${a.pnl != null ? ` (P&L $${a.pnl.toFixed(2)})` : ""}`);
     }
   } catch (err) {
@@ -191,7 +215,7 @@ function log(msg) {
 function applyEnrichment(quote) {
   quote.currency = currencyOf(quote.symbol);
   const e = enrichCache.get(quote.symbol);
-  if (!e) return quote;
+  if (!e || !isSameScale(e, quote)) return quote;
   Object.assign(quote, {
     rsi: e.rsi ?? quote.rsi,
     sma20: e.sma20 ?? quote.sma20,
@@ -279,8 +303,9 @@ async function refreshStocks() {
     const foreign = equities.filter((q) => isScanned(q.symbol) && !inScan(q)).map((q) => `${q.symbol} (${q.currency})`).join(", ");
     if (foreign && foreign !== foreignNames) log(`stocks: left out of the lists, not priced in US dollars: ${foreign}`);
     foreignNames = foreign;
-    runPaperCycle();
-    markMomentum();
+    const bars = await chartsForDoubtful();
+    runPaperCycle(bars);
+    markMomentum(bars);
   } catch (err) {
     store.status.stocks = "error";
     log(`stocks refresh failed: ${err.message}`);
@@ -551,12 +576,9 @@ app.post("/api/paper/position", express.json(), safe(async (req, res) => {
   const sym = normalizeSymbol(symbol);
   if (!sym) return refuse(res, 400, "symbol required");
 
-  let price = freshStocks().find((q) => q.symbol === sym)?.price;
-  if (price == null) {
-    // Not in the latest scan — fetch it directly rather than refuse.
-    const [q] = await fetchQuotes([sym]).catch(() => []);
-    price = q?.price;
-  }
+  // Not in the latest scan — fetch it directly rather than refuse.
+  const quote = freshStocks().find((q) => q.symbol === sym) ?? (await fetchQuotes([sym]))[0];
+  const price = quote?.price;
   if (price == null) return refuse(res, 404, `no price for ${sym}`);
 
   const currency = currencyOf(sym);
@@ -569,7 +591,7 @@ app.post("/api/paper/position", express.json(), safe(async (req, res) => {
   }
   const r = paper.openManual({
     symbol: sym, name: displayName(sym), price, notional: Number(amount), note,
-    currency, fxRate: fxRate ?? 1,
+    currency, fxRate: fxRate ?? 1, lastClose: quote.lastClose,
   });
   if (!r.ok) return refuse(res, 400, r.reason);
   log(`paper[SIM] manual open ${sym} $${Number(amount).toFixed(2)} @ ${price}`);

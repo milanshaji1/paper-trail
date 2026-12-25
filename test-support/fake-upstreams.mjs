@@ -6,8 +6,8 @@
 // requests to this machine still go through, so tests can call the app itself.
 
 import net from "node:net";
+import { isUsMarketOpen, lastFinishedSession, previousSession } from "../lib/session.js";
 
-const DAY = 864e5;
 const realFetch = globalThis.fetch;
 const realNow = Date.now;
 
@@ -49,35 +49,47 @@ const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const basePrice = (s) => 20 + (hash(s) % 300);
-const nyDate = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
-const priceOf = (s) => Number(world.quote[s]?.last ?? basePrice(s));
+const closeOf = (s) => Number(world.quote[s]?.previous_day_closing ?? basePrice(s));
 
+// While New York trades, last_time is a full timestamp and the previous close is the
+// session before. When it is shut, last_time is only the date of the last session.
 function cnbcQuote(s) {
-  const price = priceOf(s);
+  const price = Number(world.quote[s]?.last ?? closeOf(s));
+  const now = Date.now();
   return {
-    symbol: s, code: 0, name: `${s} Inc`, last: String(price), previous_day_closing: String(price),
+    symbol: s, code: 0, name: `${s} Inc`, last: String(price), previous_day_closing: String(closeOf(s)),
     change_pct: `${((hash(s) % 400) - 200) / 100}%`, volume: String(1e6 + (hash(s) % 9e6)),
     tendayavgvol: "5M", pcttendayvol: "1", yrhiprice: String(price * 1.3), yrloprice: String(price * 0.7),
-    currencyCode: "USD", exchange: "NYSE", curmktstatus: "REG_MKT", last_time: nyDate(Date.now() - DAY),
+    currencyCode: "USD", exchange: "NYSE", curmktstatus: "REG_MKT",
+    last_time: isUsMarketOpen(now) ? new Date(now).toISOString() : lastFinishedSession(now),
     ...world.quote[s],
   };
 }
 
-// Bars run up to yesterday, one a day (or one a week for the ten-year range).
+// The last 2,610 sessions, oldest first: enough for ten years of weekly bars.
+let sessions = [];
+function sessionDates() {
+  const last = lastFinishedSession(Date.now());
+  if (sessions.at(-1) !== last) {
+    sessions = [last];
+    while (sessions.length < 2610) sessions.push(previousSession(sessions.at(-1)));
+    sessions.reverse();
+  }
+  return sessions;
+}
+
+// Bars run up to the last finished session, one a day (or one a week for "5Y").
 function cnbcChart(s, range) {
-  const step = range === "5Y" ? 7 : 1;
-  const size = range === "5Y" ? 522 : range === "3M" ? 500 : 251;
+  const step = range === "5Y" ? 5 : 1;
+  const size = world.chart[s]?.length ?? { "5Y": 522, "3M": 500 }[range] ?? 251;
   const drift = world.drift[s] ?? 0.001;
-  const closes = world.chart[s]
-    ?? Array.from({ length: size }, (_, i) => priceOf(s) * Math.exp(-drift * (size - 1 - i)) * (1 + 0.004 * Math.sin(i)));
-  return {
-    barData: {
-      priceBars: closes.map((c, i) => ({
-        close: String(c), volume: 1e6,
-        tradeTimeinMills: String(Date.now() - (closes.length - i) * step * DAY),
-      })),
-    },
-  };
+  const close = (i) => closeOf(s) * Math.exp(-drift * (size - 1 - i)) * (1 + 0.004 * Math.sin(size - 1 - i));
+  const dates = sessionDates();
+  const priceBars = Array.from({ length: size }, (_, i) => ({
+    close: String(world.chart[s]?.[i] ?? close(i)), volume: 1e6,
+    tradeTimeinMills: String(Date.parse(`${dates[dates.length - 1 - (size - 1 - i) * step]}T05:00:00Z`)),
+  }));
+  return { barData: { priceBars } };
 }
 
 function wikipediaTable(page) {
