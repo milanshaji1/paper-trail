@@ -367,7 +367,7 @@ function renderBook(book) {
     ["best", book.bestPct == null ? "—" : `${num(book.bestPct)}%`],
     ["worst", book.worstPct == null ? "—" : `${num(book.worstPct)}%`],
     ["median peak", book.medianMfePct == null ? "—" : `${num(book.medianMfePct)}%`],
-  ].map(([k, v]) => `<div class="m-stat"><span class="m-stat-k">${escHtml(k)}</span><span class="m-stat-v">${escHtml(v)}</span></div>`).join("");
+  ].map(([k, v]) => `<div class="m-stat"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join("");
 
   for (const p of book.open || []) {
     const li = el("li", "book-item");

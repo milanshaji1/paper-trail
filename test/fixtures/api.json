@@ -216,7 +216,7 @@
           "ts": 1798032600000,
           "sourceLabel": "Truth Social",
           "url": "https://posts.example/117838247318597289",
-          "text": "Example post about interest rates. Read it here: https://posts.example/a-very-long-address-with-no-spaces-in-it/that-cannot-wrap-on-a-phone/117838247318597289",
+          "text": "Example post about interest rates. Read it here: https://posts.example/aLongAddressWithNoPlaceToBreakTheLineOnASmallPhone117838247318597289",
           "session": "after-hours",
           "score": 52,
           "band": "medium",
