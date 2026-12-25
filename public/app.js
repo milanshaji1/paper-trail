@@ -4,6 +4,8 @@
 // reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
 import { fmtNum, fmtPrice, fmtPct, fmtCompact, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
+import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock } from "./books.js";
+import { marketLabel } from "./status.js";
 import { send } from "./send.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -175,8 +177,7 @@ function render() {
   // status line
   const stUpdated = d.stocks?.updatedAt;
   $("#last-updated").textContent = stUpdated ? `updated ${ago(stUpdated)}` : "warming up…";
-  const anyMarketOpen = (d.stocks?.indices || []).some((i) => i.marketState === "REGULAR");
-  $("#market-state").textContent = anyMarketOpen ? "Market Open" : "Market Closed";
+  $("#market-state").textContent = marketLabel(d.market);
 
   renderTape(d.stocks?.indices || [], d.stocks?.gainers || []);
   renderPulse(d.stocks?.indices || []);
@@ -408,12 +409,15 @@ function renderMomentum(p) {
   stats.innerHTML = `
     <div class="m-stat"><div class="k">Equity (sim)</div><div class="v">$${fmtNum(p.equity, 0)}</div></div>
     <div class="m-stat"><div class="k">Total return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
+    ${benchmarkTile(p.benchmark)}
     <div class="m-stat"><div class="k">Cash</div><div class="v">$${fmtNum(p.cash, 0)}</div></div>
     <div class="m-stat"><div class="k">Holdings</div><div class="v">${p.positions.length}/${num(p.topN)}</div></div>
     <div class="m-stat"><div class="k">Closed trades</div><div class="v">${num(m.trades, 0)}</div></div>
     <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
     <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>
     <div class="m-stat"><div class="k">Running since</div><div class="v" style="font-size:11px">${new Date(p.createdAt).toISOString().slice(0, 10)}</div></div>`;
+
+  $("#momentum-notes").innerHTML = bookNotes(p);
 
   const wrap = $("#momentum-chart-wrap");
   if ((p.equityHistory || []).length > 1) {
@@ -427,7 +431,7 @@ function renderMomentum(p) {
   t.innerHTML = pos.length ? `
     <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&L</th><th>12-1 mom.</th></tr></thead>
     <tbody>${pos.map((x) => {
-      const pnlPct = x.lastPrice != null ? ((x.qty * x.lastPrice * (1 - 0.001)) - x.cost) / x.cost * 100 : null;
+      const pnlPct = holdingPnlPct(x);
       return `<tr data-sym="${escHtml(x.symbol)}">
         <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
         <td class="num">$${fmtPrice(x.entryPrice)}</td>
@@ -473,12 +477,16 @@ function renderPaper(p) {
     <div class="m-stat"><div class="k">Equity (sim)</div><div class="v">$${fmtNum(p.equity, 0)}</div></div>
     <div class="m-stat"><div class="k">Today</div><div class="v ${cls(dc?.abs)}">${dc ? `${dc.abs >= 0 ? "+" : "−"}$${fmtNum(Math.abs(dc.abs), 0)} (${fmtPct(dc.pct)})` : "—"}</div></div>
     <div class="m-stat"><div class="k">Total return</div><div class="v ${cls(m.totalReturnPct)}">${fmtPct(m.totalReturnPct)}</div></div>
+    ${benchmarkTile(p.benchmark)}
     <div class="m-stat"><div class="k">Cash</div><div class="v">$${fmtNum(p.cash, 0)}</div></div>
     <div class="m-stat"><div class="k">Win rate</div><div class="v">${m.winRate != null ? (m.winRate * 100).toFixed(0) + "%" : "—"}</div></div>
     <div class="m-stat"><div class="k">Trades</div><div class="v">${num(m.trades, 0)}</div></div>
     <div class="m-stat"><div class="k">Avg win / loss</div><div class="v" style="font-size:12px"><span class="up">${m.avgWinPct != null ? "+" + m.avgWinPct.toFixed(1) + "%" : "—"}</span> / <span class="down">${m.avgLossPct != null ? m.avgLossPct.toFixed(1) + "%" : "—"}</span></div></div>
     <div class="m-stat"><div class="k">Profit factor</div><div class="v">${m.profitFactor != null ? m.profitFactor.toFixed(2) : "—"}</div></div>
     <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>`;
+
+  $("#paper-notes").innerHTML = bookNotes(p);
+  $("#paper-earnings").textContent = earningsNote(p.earnings);
 
   // equity curve
   const chart = $("#paper-chart");
@@ -499,14 +507,14 @@ function renderPaper(p) {
     }
   }
 
-  // open positions
+  // open positions: the engine's own, then the pinned ones
   const posT = $("#paper-positions");
-  const positions = p.positions || [];
+  const positions = (p.positions || []).filter((x) => !x.manual);
   $("#paper-pos-empty").style.display = positions.length ? "none" : "block";
   posT.innerHTML = positions.length ? `
     <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&L</th><th>Stop</th><th class="left">Why</th></tr></thead>
     <tbody>${positions.map((x) => {
-      const pnlPct = x.lastPrice != null ? ((x.qty * x.lastPrice * (1 - 0.001)) - x.cost) / x.cost * 100 : null;
+      const pnlPct = holdingPnlPct(x);
       return `<tr data-sym="${escHtml(x.symbol)}">
         <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
         <td class="num">$${fmtPrice(x.entryPrice)}</td>
@@ -517,6 +525,10 @@ function renderPaper(p) {
       </tr>`;
     }).join("")}</tbody>` : "";
   posT.querySelectorAll("tr[data-sym]").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.sym)));
+  const pinned = $("#paper-pinned");
+  pinned.innerHTML = pinnedBlock(p);
+  pinned.querySelectorAll("tr[data-sym]").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.sym)));
+  pinned.querySelectorAll("[data-close]").forEach((btn) => (btn.onclick = (e) => { e.stopPropagation(); closePinned(btn.dataset.close); }));
 
   // trade history
   const trT = $("#paper-trades");
@@ -1144,6 +1156,11 @@ async function change(errorLine, url, body) {
 // The book has one risk level until a reset. Never leave another one on show.
 function showBookRisk() {
   if (state.data?.paper) $("#paper-risk").value = state.data.paper.risk;
+}
+function closePinned(symbol) {
+  if (confirm(`Close the pinned holding in ${symbol}? It is sold at the latest price, in simulated money.`)) {
+    change("#paper-error", "/api/paper/position/close", { symbol });
+  }
 }
 $("#paper-reset").addEventListener("click", () => {
   if (confirm("Reset the simulated book? All paper positions and history are wiped.")) {

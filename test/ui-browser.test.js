@@ -118,6 +118,13 @@ inChrome("every panel sits in the main column on a wide screen", async () => {
   }
 });
 
+inChrome("the autopilot's tables show all of their columns on a wide screen", async () => {
+  await openPage(1440);
+  const cutOff = await inPage(() =>
+    [...document.querySelectorAll("#autopilot .table-wrap")].filter((wrap) => wrap.scrollWidth > wrap.clientWidth).map((wrap) => wrap.firstElementChild.id));
+  assert.deepEqual(cutOff, []);
+});
+
 inChrome("every figure has a label and a value in the shared style", async () => {
   await openPage(1440);
   const plain = await inPage(() =>
@@ -143,16 +150,52 @@ for (const width of [390, 360, 320]) {
   });
 }
 
+/* ---------- the two simulated books ---------- */
 const textOf = (selector) => inPage((selector) => document.querySelector(selector).innerText, selector);
+
+inChrome("the header follows the server's clock, not the feed", async () => {
+  assert.ok(api["/api/dashboard"].stocks.indices.every((index) => index.marketState === "REGULAR"), "the feed says every index is trading");
+  await openPage(1440);
+  assert.match(await textOf("#market-state"), /^US market closed$/i);
+});
+
+inChrome("both books show SPY beside their own return, and the date their rules changed", async () => {
+  await openPage(1440);
+  for (const book of ["paper", "momentum"]) {
+    assert.match(await textOf(`#${book}-stats`), /SPY since \d{4}-\d\d-\d\d\s+\+2\.17%/i);
+    assert.match(await textOf(`#${book}-notes`), /^The rules of this book changed on \d{4}-\d\d-\d\d/);
+  }
+  assert.match(await textOf("#paper-earnings"), /^Some earnings dates are missing/);
+});
+
+inChrome("pinned holdings are listed apart from the engine's own positions", async () => {
+  await openPage(1440);
+  const symbols = (table) => inPage((table) => [...document.querySelectorAll(`${table} .sym`)].map((cell) => cell.textContent), table);
+  assert.deepEqual(await symbols("#paper-positions"), ["EXMP"]);
+  assert.deepEqual(await symbols("#paper-pinned"), ["HOLD.AX"]);
+});
 
 /* ---------- asking the server to change something ---------- */
 const answer = (yes) => inPage((yes) => { window.confirm = () => yes; }, yes);
 const click = (selector) => inPage((selector) => document.querySelector(selector).click(), selector);
 const JSON_TYPE = "application/json";
 
+inChrome("closing a pinned holding asks first, then tells the server", async () => {
+  await openPage(1440);
+  posts.length = 0;
+  await answer(false);
+  await click("[data-close]");
+  await answer(true);
+  await click("[data-close]");
+  await until("the server is told", () => posts.length > 0);
+  assert.deepEqual(posts, [["/api/paper/position/close", JSON_TYPE, { symbol: "HOLD.AX" }]]);
+  assert.equal(await inPage(() => document.querySelector("#modal").hidden), true, "the row under the button must not open");
+});
+
 for (const [button, line, request] of [
   ["#paper-reset", "#paper-error", ["/api/paper/reset", JSON_TYPE, { risk: "low" }]],
   ["#momentum-reset", "#momentum-error", ["/api/momentum/reset", JSON_TYPE, {}]],
+  ["[data-close]", "#paper-error", ["/api/paper/position/close", JSON_TYPE, { symbol: "HOLD.AX" }]],
   ["#backtest-run", "#backtest-out", ["/api/backtest", JSON_TYPE, { risk: "low" }]],
 ]) {
   inChrome(`a refused ${request[0]} says why`, async (t) => {

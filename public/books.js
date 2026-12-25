@@ -1,0 +1,63 @@
+/* What the two simulated books show beside their own figures: the index over
+   the same period, the date their rules changed, and holdings the engine did
+   not choose. A field the server leaves out shows as a dash, or not at all. */
+
+import { cls, fmtNum, fmtPct, fmtPrice } from "./format.js";
+import { escHtml, num } from "./safe.js";
+
+const DAY = 864e5;
+const FEE_RATE = 0.001; // the books charge 0.1% a side
+const date = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : "—");
+
+export function benchmarkTile(benchmark) {
+  const label = benchmark ? `SPY since <span style="white-space:nowrap">${date(benchmark.since)}</span>` : "SPY buy &amp; hold";
+  return `<div class="m-stat"><div class="k">${label}</div><div class="v ${cls(benchmark?.returnPct)}">${fmtPct(benchmark?.returnPct)}</div></div>`;
+}
+
+export function bookNotes({ rules, benchmark, createdAt }) {
+  const notes = [];
+  if (benchmark && benchmark.since - createdAt > DAY) {
+    notes.push(`SPY is only recorded from ${date(benchmark.since)}, and this book started on ${date(createdAt)}. The two returns cover different periods.`);
+  }
+  if (rules && rules.since > createdAt) {
+    notes.push(`The rules of this book changed on ${date(rules.since)} (version ${num(rules.version)}). ${escHtml(rules.note)} Trades before that date followed the old rules.`);
+  } else if (rules) {
+    notes.push(`Rules version ${num(rules.version)}. ${escHtml(rules.note)}`);
+  }
+  return notes.map((note) => `<p class="cat-note">${note}</p>`).join("");
+}
+
+export function earningsNote(earnings) {
+  if (earnings === "unavailable") return "Earnings dates unavailable, so the low and medium settings cannot check for upcoming reports.";
+  if (earnings === "partial") return "Some earnings dates are missing, so the low and medium settings cannot check every stock for upcoming reports.";
+  return "";
+}
+
+// Profit so far, after the cost of selling.
+export const holdingPnlPct = (holding) =>
+  holding.lastPrice == null ? null : ((holding.qty * holding.lastPrice * (1 - FEE_RATE) - holding.cost) / holding.cost) * 100;
+
+export function pinnedBlock({ positions, pinned }) {
+  const held = (positions || []).filter((holding) => holding.manual);
+  if (!held.length) return "";
+  const total = pinned
+    ? `<p class="paper-note">${num(pinned.count)} holding${pinned.count === 1 ? "" : "s"}, cost $${fmtNum(pinned.cost)}, now worth $${fmtNum(pinned.value)} (<span class="${cls(pinned.pnl)}">${fmtPct(pinned.pnlPct)}</span>). They count towards equity and cash, but not towards the total return, win rate or drawdown above.</p>`
+    : "";
+  return `
+    <div class="an-section-label">Pinned holdings <span class="hint">: chosen by hand, not by the autopilot</span></div>
+    ${total}
+    <div class="table-wrap"><table class="ticker-table">
+      <thead><tr><th class="left">Symbol</th><th>Entry</th><th>Now</th><th>P&amp;L</th><th class="left">Why</th><th></th></tr></thead>
+      <tbody>${held.map((x) => {
+        const pnlPct = holdingPnlPct(x);
+        return `<tr data-sym="${escHtml(x.symbol)}">
+        <td class="left"><div class="sym-cell"><span class="sym">${escHtml(x.symbol)}</span><span class="nm">${escHtml(x.name)}</span></div></td>
+        <td class="num">$${fmtPrice(x.entryPrice)}</td>
+        <td class="num">$${fmtPrice(x.lastPrice)}</td>
+        <td class="num"><span class="pill ${cls(pnlPct)}">${fmtPct(pnlPct)}</span></td>
+        <td class="left paper-why">${escHtml(x.reason)}</td>
+        <td><button class="danger-btn close-btn" data-close="${escHtml(x.symbol)}" aria-label="Close ${escHtml(x.symbol)}">Close</button></td>
+      </tr>`;
+      }).join("")}</tbody>
+    </table></div>`;
+}
