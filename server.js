@@ -17,6 +17,7 @@ import { hasFinnhub, fetchAnalyst, fetchEarnings } from "./lib/finnhub.js";
 import { hasFred, fetchMacroIndicators } from "./lib/fred.js";
 import { PaperEngine, decideEntry, isRisk, isSameCoin } from "./lib/paper.js";
 import { DailyBacktest } from "./lib/backtest-daily.js";
+import { autopilotStudy, momentumStudy } from "./lib/studies.js";
 import { MomentumEngine, formationReturn } from "./lib/momentum.js";
 
 import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isScanned } from "./lib/universe.js";
@@ -560,7 +561,7 @@ app.get("/api/dashboard", (_req, res) => {
     djt: store.djt,
     meme: store.meme,
     paper: paperSummary(),
-    momentum: momentum.summary(),
+    momentum: momentumSummary(),
   });
 });
 
@@ -568,11 +569,12 @@ app.get("/api/djt", (_req, res) => res.json(store.djt));
 app.get("/api/meme", (_req, res) => res.json(store.meme));
 
 // H1 forward book (simulated).
-app.get("/api/momentum", (_req, res) => res.json(momentum.summary()));
+const momentumSummary = () => ({ ...momentum.summary(), study: momentumStudy() });
+app.get("/api/momentum", (_req, res) => res.json(momentumSummary()));
 app.post("/api/momentum/reset", express.json(), (_req, res) => {
   momentum.reset();
   log("momentum[SIM] book reset");
-  res.json(momentum.summary());
+  res.json(momentumSummary());
 });
 
 // Historical backtest — replays the same rules over ~2 years of real daily bars.
@@ -598,7 +600,7 @@ app.post("/api/backtest", express.json(), async (req, res) => {
 });
 
 // Paper-trading autopilot (simulated). Full state, and reset with a risk level.
-const paperSummary = () => ({ ...paper.summary(), earnings: earningsStatus() });
+const paperSummary = () => ({ ...paper.summary(), earnings: earningsStatus(), study: autopilotStudy(paper.state.risk, paper.stopMode) });
 app.get("/api/paper", (_req, res) => res.json(paperSummary()));
 
 // Open a pinned manual position. Simulated money only — same book, same rules

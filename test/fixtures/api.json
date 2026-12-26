@@ -146,6 +146,7 @@
       "rules": { "version": 2, "since": 1797870600000, "note": "A stock that was just sold is not bought again for 20 hours.", "history": [{ "version": 1, "since": 1792859400000, "trades": 11, "winRate": 0.4545, "returnPct": -1.81 }, { "version": 2, "since": 1797870600000, "trades": 1, "winRate": 0, "returnPct": -0.9 }] },
       "pinned": { "count": 1, "cost": 225.2, "value": 219, "pnl": -6.2, "pnlPct": -2.75 },
       "earnings": "partial",
+      "study": { "risk": "low", "from": "2025-10-15", "to": "2026-12-24", "stocks": 1486, "groups": 200, "beatSpy": 5, "medianPct": -0.78, "spyPct": 11.06 },
       "positions": [
         {
           "symbol": "EXMP",
@@ -187,6 +188,7 @@
       "equity": 105420,
       "createdAt": 1792859400000,
       "nextRebalanceAt": 1800117000000,
+      "study": { "from": "2018-01-26", "to": "2026-12-18", "spyCagrPct": 11.02, "spyWorstFallPct": 32.23, "knownEarlyCagrPct": 39.57, "fromJoiningCagrPct": 15.14, "worstFallPct": 48.96 },
       "metrics": { "totalReturnPct": 5.42, "trades": 4, "winRate": 0.75, "maxDrawdown": 0.034 },
       "benchmark": { "symbol": "SPY", "returnPct": 2.17, "since": 1792859400000 },
       "rules": { "version": 2, "since": 1797870600000, "note": "Stocks quoted in another currency are no longer bought.", "history": [{ "version": 1, "since": 1792859400000, "trades": 4, "winRate": 0.75, "returnPct": 4.1 }, { "version": 2, "since": 1797870600000, "trades": 0, "winRate": null, "returnPct": 1.27 }] },

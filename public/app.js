@@ -4,7 +4,7 @@
 // reaches innerHTML. test/ui-escape.test.js checks this one value at a time.
 import { fmtNum, fmtPrice, fmtPct, fmtCompact, fmtDate, cls, ago } from "./format.js";
 import { escHtml, num, cssToken, safeUrl, outLink } from "./safe.js";
-import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock, radarNotes } from "./books.js";
+import { autopilotStudyNote, benchmarkTile, bookNotes, earningsNote, holdingPnlPct, momentumStudyNote, pinnedBlock, radarNotes } from "./books.js";
 import { marketLabel, feedLine, notLoaded } from "./status.js";
 import { send } from "./send.js";
 import { backtestHtml } from "./backtest.js";
@@ -195,6 +195,12 @@ function render() {
 const tickerChips = (syms, tone) =>
   (syms || []).map((s) => `<span class="tkr ${cssToken(tone)}">${escHtml(s)}</span>`).join("");
 
+let allAlerts = false; // the history starts with the newest eight
+$("#djt-more").addEventListener("click", () => {
+  allAlerts = true;
+  renderDjt(state.data.djt, state.data.status?.djt);
+});
+
 function renderDjt(djt, status) {
   if (!djt) return;
   const upd = $("#djt-updated");
@@ -220,7 +226,12 @@ function renderDjt(djt, status) {
     empty.textContent = notLoaded(djt, status) || "No alerts yet. The watcher publishes here once it has run.";
   }
 
-  for (const a of items.slice(0, 40)) {
+  const latest = items.slice(0, 40), shown = allAlerts ? latest : latest.slice(0, 8), older = latest.length - shown.length;
+  const more = $("#djt-more");
+  more.hidden = !older;
+  more.textContent = `Show ${older} older alert${older === 1 ? "" : "s"}`;
+
+  for (const a of shown) {
     const c = a.components || {};
     const href = safeUrl(a.url);
     const li = el("li", `djt-item band-${cssToken(a.band)}`);
@@ -413,6 +424,7 @@ function renderMomentum(p) {
     <div class="m-stat"><div class="k">Running since</div><div class="v" style="font-size:11px">${new Date(p.createdAt).toISOString().slice(0, 10)}</div></div>`;
 
   $("#momentum-notes").innerHTML = bookNotes(p);
+  $("#momentum-study").innerHTML = momentumStudyNote(p.study);
 
   const wrap = $("#momentum-chart-wrap");
   if ((p.equityHistory || []).length > 1) {
@@ -481,6 +493,7 @@ function renderPaper(p) {
     <div class="m-stat"><div class="k">Max drawdown</div><div class="v down">${m.maxDrawdown ? "-" + (m.maxDrawdown * 100).toFixed(1) + "%" : "—"}</div></div>`;
 
   $("#paper-notes").innerHTML = bookNotes(p);
+  $("#paper-study").innerHTML = autopilotStudyNote(p.study);
   $("#paper-earnings").textContent = earningsNote(p.earnings);
 
   // equity curve
@@ -627,7 +640,7 @@ function renderPulse(indices) {
   const grid = [0.25, 0.5, 0.75].map((g) => `<line x1="0" y1="${(H * g).toFixed(0)}" x2="${W}" y2="${(H * g).toFixed(0)}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.5"/>`).join("");
 
   box.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"${pulseDrawn ? "" : ' class="sweep"'}>
       <defs>
         <linearGradient id="pulseFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="${stroke}" stop-opacity="0.20"/>
@@ -639,16 +652,11 @@ function renderPulse(indices) {
       </defs>
       ${grid}
       <path d="${area}" fill="url(#pulseFill)"/>
-      <path id="pulseTrace" d="${trace}" fill="none" stroke="${stroke}" stroke-width="2"
+      <path d="${trace}" fill="none" stroke="${stroke}" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"
-        filter="url(#pulseGlow)" pathLength="100"
-        style="stroke-dasharray:100;stroke-dashoffset:${pulseDrawn ? 0 : 100};transition:stroke-dashoffset 1.3s ease-out"/>
+        filter="url(#pulseGlow)"/>
     </svg>`;
-  if (!pulseDrawn) {
-    const t = box.querySelector("#pulseTrace");
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (t) t.style.strokeDashoffset = "0"; }));
-    pulseDrawn = true;
-  }
+  pulseDrawn = true;
 }
 
 function renderBreadth(b) {
@@ -1186,7 +1194,7 @@ async function runBacktest() {
     out.innerHTML = `<p class="bt-warn">${escHtml(err.message)}</p>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = "Run backtest";
+    btn.textContent = "Run a quick check";
   }
 }
 $("#backtest-run").addEventListener("click", runBacktest);

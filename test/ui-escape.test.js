@@ -103,11 +103,11 @@ test("ordinary replies are drawn in full", async () => {
     "/api/dashboard": [
       "Example 500", "Example Corporation", "Loss Leaders Inc", "Busy Traders Group", "Samplecoin Classic", "Fed Funds Rate",
       "Example tariff announced", "stocks rise &amp; traders wait", "HOLD.AX", "SOLD", "Momentum Example plc",
-      "Example post about interest rates", "EXDOG", "EXCAT", "LONGNAMECOIN",
+      "5 of the 200 groups beat SPY", "it returned 15.1% a year", "Example post about interest rates", "EXDOG", "EXCAT", "LONGNAMECOIN",
     ],
     "/api/quote/EXMP": ["Example Corporation"],
     "/api/analysis/EXMP": ["Example Corporation makes examples.", "Moderate Buy", "ships an example", "Example reasoning for 10 year."],
-    "/api/backtest": ["Median of 12 samples: 6.6 points behind SPY"],
+    "/api/backtest": ["the median of 12 samples finished 6.6 points behind SPY"],
   };
   for (const [url, texts] of Object.entries(expected)) {
     const html = await drawnWith(url, api[url]);

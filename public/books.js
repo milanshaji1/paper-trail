@@ -50,6 +50,16 @@ export function radarNotes({ rules, byRules, excluded }) {
   return paragraphs(notes);
 }
 
+// The published backtests (docs/results), which cover far more stocks than the
+// quick one that the page can run.
+export const autopilotStudyNote = (s) => (s
+  ? `<p class="paper-note">Full test at ${escHtml(s.risk)} risk, ${escHtml(s.from)} to ${escHtml(s.to)}: ${fmtNum(s.stocks, 0)} stocks dealt at random into ${num(s.groups)} groups. The middle group returned ${fmtPct(s.medianPct)} and SPY returned ${fmtPct(s.spyPct)}. ${num(s.beatSpy)} of the ${num(s.groups)} groups beat SPY.</p>`
+  : "");
+
+export const momentumStudyNote = (s) => (s
+  ? `<p class="paper-note">Backtest, ${escHtml(s.from)} to ${escHtml(s.to)}: on today's S&amp;P 500 the rule returned ${fmtNum(s.knownEarlyCagrPct, 1)}% a year, but many of those companies only joined the index after they had soared. Counting each one from the day it joined, it returned ${fmtNum(s.fromJoiningCagrPct, 1)}% a year with a worst fall of ${fmtNum(s.worstFallPct, 0)}%. SPY returned ${fmtNum(s.spyCagrPct, 1)}% a year with a worst fall of ${fmtNum(s.spyWorstFallPct, 0)}%. Companies that were dropped from the index are missing, which still flatters the rule.</p>`
+  : "");
+
 export function earningsNote(earnings) {
   if (earnings === "unavailable") return "Earnings dates unavailable, so the low and medium settings cannot check for upcoming reports.";
   if (earnings === "partial") return "Earnings dates could not be loaded for some stocks. The low and medium settings do not buy them until the dates are known.";

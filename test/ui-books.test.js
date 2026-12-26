@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { benchmarkTile, bookNotes, earningsNote, holdingPnlPct, pinnedBlock, radarNotes } from "../public/books.js";
+import { autopilotStudyNote, benchmarkTile, bookNotes, earningsNote, holdingPnlPct, momentumStudyNote, pinnedBlock, radarNotes } from "../public/books.js";
 
 // The words a reader sees: inline tags vanish, other tags separate words.
 const text = (html) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
@@ -38,6 +38,20 @@ test("results under different rules are shown apart", () => {
   const results = (history) => text(bookNotes({ rules: { version: 3, since: LATER, note: "", history }, createdAt: START }));
   assert.match(results(history), /Version 1: -1\.81% return, 11 closed trades, 45% won\. Version 2: \+0\.90% return, 1 closed trade, 100% won\. Version 3: \+0\.00% return, 0 closed trades\.$/);
   assert.doesNotMatch(results(history.slice(0, 1)), /return/, "one version has nothing to be kept apart from");
+});
+
+test("the autopilot's published backtest is told in one sentence each for the test and its result", () => {
+  const study = { risk: "high", from: "2025-10-15", to: "2026-12-24", stocks: 1486, groups: 200, beatSpy: 40, medianPct: -0.79, spyPct: 11.06 };
+  assert.equal(text(autopilotStudyNote(study)),
+    "Full test at high risk, 2025-10-15 to 2026-12-24: 1,486 stocks dealt at random into 200 groups. The middle group returned -0.79% and SPY returned +11.06%. 40 of the 200 groups beat SPY.");
+  for (const missing of [null, undefined]) assert.equal(autopilotStudyNote(missing), "");
+});
+
+test("the momentum backtest says how much of its return was hindsight", () => {
+  const study = { from: "2018-01-26", to: "2026-12-18", spyCagrPct: 11.02, spyWorstFallPct: 32.23, knownEarlyCagrPct: 39.57, fromJoiningCagrPct: 15.14, worstFallPct: 48.96 };
+  assert.equal(text(momentumStudyNote(study)),
+    "Backtest, 2018-01-26 to 2026-12-18: on today's S&P 500 the rule returned 39.6% a year, but many of those companies only joined the index after they had soared. Counting each one from the day it joined, it returned 15.1% a year with a worst fall of 49%. SPY returned 11.0% a year with a worst fall of 32%. Companies that were dropped from the index are missing, which still flatters the rule.");
+  assert.equal(momentumStudyNote(null), "");
 });
 
 test("missing earnings dates are named beside the risk setting", () => {

@@ -219,7 +219,8 @@
 
             <div class="an-section-label">Backtest <span class="hint">: same rules, replayed over past prices</span></div>
             <p class="paper-note">Answers "would these signals have worked?" without waiting months. Technical signals only: historical fundamentals and analyst ratings aren't available, and using today's on old prices would be cheating. Compared against simply buying SPY and holding. If it cannot beat that, the signals are not earning their keep.</p>
-            <button id="backtest-run" class="run-btn">Run backtest</button>
+            <div id="paper-study"></div>
+            <button id="backtest-run" class="run-btn">Run a quick check</button>
             <div id="backtest-out"></div>
           </div>
 
@@ -228,7 +229,8 @@
               <div class="panel-title"><span class="eyebrow">H1</span><h2>Momentum book</h2><span class="sim-badge">SIMULATED · FAKE MONEY</span></div>
               <button id="momentum-reset" class="danger-btn" title="Wipe the momentum book and start fresh">Reset book</button>
             </div>
-            <p class="paper-note">A second, independent strategy running head-to-head with the breakout autopilot above: rank every tracked stock by its 12-month return (skipping the last month), hold the top 15 equal-weight, rebalance every 28 days, with <strong>no stops</strong>. Backtests said this has an edge, but they were inflated by survivorship and hindsight. This is the honest test: picks made before the outcome is known. Judge it over months.</p>
+            <p class="paper-note">A second, independent strategy running head-to-head with the breakout autopilot above: rank every tracked stock by its 12-month return (skipping the last month), hold the top 15 equal-weight, rebalance every 28 days, with <strong>no stops</strong>. This book makes its picks before the outcome is known, which no backtest can do. Judge it over months.</p>
+            <div id="momentum-study"></div>
             <p class="bt-warn" id="momentum-error" role="alert"></p>
             <div class="m-stats" id="momentum-stats"></div>
             <div id="momentum-notes"></div>
@@ -253,6 +255,7 @@
             <div class="m-stats" id="djt-stats"></div>
             <div class="an-section-label">Alert history</div>
             <ul class="djt-list" id="djt-list"></ul>
+            <button id="djt-more" class="more-btn" hidden></button>
             <p class="empty-note" id="djt-empty" style="display:none"></p>
           </div>
         </section>

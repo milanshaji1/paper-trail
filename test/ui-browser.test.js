@@ -17,6 +17,24 @@ inChrome("every panel sits in the main column on a wide screen", async () => {
   }
 });
 
+inChrome("the index line at the top reaches its newest price", async (t) => {
+  const [index] = server.api["/api/dashboard"].stocks.indices, { spark } = index;
+  t.after(() => { index.spark = spark; });
+  index.spark = Array.from({ length: 30 }, (_, day) => 7000 + day); // a steady rise is stretched most by a wide screen
+  await openPage();
+  await until("the line has been drawn", () => inPage(() => document.querySelector("#pulse svg").getAnimations({ subtree: true }).length === 0));
+  assert.equal(await inPage(() => {
+    const line = document.querySelector("#pulse path[fill=none]");
+    return line.isPointInStroke(line.getPointAtLength(line.getTotalLength()));
+  }), true);
+});
+
+inChrome("the rows of index cards do not touch the panel under them", async () => {
+  await openPage();
+  const gap = await inPage(() => document.querySelector("#opportunities").getBoundingClientRect().top - document.querySelector("#indices-strip").getBoundingClientRect().bottom);
+  assert.ok(gap >= 16, `${gap}px apart`);
+});
+
 inChrome("the autopilot's tables show all of their columns on a wide screen", async () => {
   await openPage();
   const cutOff = await inPage(() =>
@@ -150,6 +168,24 @@ inChrome("a document that carries a date but no time is not given an age in hour
   const [post, order] = await inPage(() => [...document.querySelectorAll("#djt-list .djt-when")].map((when) => when.textContent));
   assert.match(post, / ago$/);
   assert.match(order, /^\d{4}-\d\d-\d\d$/);
+});
+
+inChrome("a long alert history starts short and opens on request", async (t) => {
+  const { alerts } = server.api["/api/dashboard"].djt;
+  t.after(() => { server.api["/api/dashboard"].djt.alerts = alerts; });
+  server.api["/api/dashboard"].djt.alerts = Array.from({ length: 25 }, (_, i) => ({ ...alerts[0], id: `a${i}` }));
+  await openPage();
+  const shown = () => inPage(() => document.querySelectorAll("#djt-list > li").length);
+  assert.equal(await shown(), 8);
+  assert.equal(await textOf("#djt-more"), "Show 17 older alerts");
+  await click("#djt-more");
+  assert.equal(await shown(), 25);
+  assert.equal(await inPage(() => document.querySelector("#djt-more").hidden), true);
+});
+
+inChrome("a short alert history has no button for more", async () => {
+  await openPage();
+  assert.equal(await inPage(() => document.querySelector("#djt-more").hidden), true);
 });
 
 inChrome("the radar's scorecard explains which trades its figures leave out", async () => {

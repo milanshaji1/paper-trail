@@ -17,7 +17,8 @@ function gap(points) {
 
 function headline({ samples, metrics }, vsSpy) {
   const result = known(vsSpy) ? gap(vsSpy) : `${fmtPct(samples ? samples.medianReturnPct : metrics.totalReturnPct)} return`;
-  return samples ? `Median of ${num(samples.count)} samples: ${result}` : result[0].toUpperCase() + result.slice(1);
+  if (!samples) return `Quick check: ${result}`;
+  return `Quick check: the median of ${num(samples.count)} samples ${known(vsSpy) ? `finished ${result}` : `was a ${result}`}`;
 }
 
 function range(samples) {
@@ -27,7 +28,7 @@ function range(samples) {
 
 function sampling({ samples, universe }) {
   return samples
-    ? `Each sample is ${num(samples.size)} stocks drawn at random from a pool of ${num(samples.pool)} (seed ${num(samples.seed)}). The samples share stocks, so the real spread is wider.`
+    ? `Each sample is ${num(samples.size)} stocks drawn at random from a pool of ${num(samples.pool)} (seed ${num(samples.seed)}). The samples share stocks, so the real spread is wider, and another day's pool can give a different answer.`
     : `This is one sample of ${num(universe)} stocks. Another ${num(universe)} could give a different answer.`;
 }
 
@@ -37,11 +38,10 @@ export function backtestHtml(r, chart) {
 
   const m = r.metrics;
   const vsSpy = r.samples ? r.samples.medianVsSpyPct : r.vsBenchmarkPct;
-  const shown = known(vsSpy) ? Number(vsSpy.toFixed(1)) : 0;
   const share = (value, digits) => (known(value) ? `${(value * 100).toFixed(digits)}%` : "—");
   const average = (value) => (known(value) ? `${value > 0 ? "+" : ""}${value.toFixed(1)}%` : "—");
   return `${warning}
-    <div class="bt-verdict ${shown > 0 ? "good" : shown < 0 ? "bad" : ""}">
+    <div class="bt-verdict">
       ${headline(r, vsSpy)}
       <span class="hint">${range(r.samples)}</span>
       <span class="hint">${sampling(r)} ${num(r.days)} trading days, ${escHtml(r.risk)} risk${r.cached ? ", cached" : ""}.</span>

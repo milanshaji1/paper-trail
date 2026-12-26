@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import { server, origin, get } from "../test-support/start-app.mjs";
 import { world, setClock } from "../test-support/fake-upstreams.mjs";
+import { autopilotStudy, momentumStudy } from "../lib/studies.js";
 
 before(async () => {
   setClock(Date.parse("2026-12-28T11:00:00-05:00"));
@@ -37,6 +38,14 @@ test("a watchlist row uses the last scan, and asks CNBC only about other symbols
   };
   assert.equal(await asked("KO"), 0);
   assert.equal(await asked("TLT"), 1);
+});
+
+test("each book comes with its published backtest, and the autopilot's follows its risk setting", async () => {
+  const { paper, momentum } = (await get("/api/dashboard")).body;
+  assert.deepEqual(paper.study, autopilotStudy(paper.risk, "trail"));
+  assert.deepEqual(momentum.study, momentumStudy());
+  assert.deepEqual((await get("/api/paper")).body.study, paper.study);
+  assert.deepEqual((await get("/api/momentum")).body.study, momentum.study);
 });
 
 test("a dashboard that has not changed is not sent again", async () => {
