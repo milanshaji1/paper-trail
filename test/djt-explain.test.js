@@ -15,6 +15,30 @@ test("names the mechanism, the subject and the rate", () => {
   assert.match(s, /50%/);
 });
 
+test("quotes a percentage only when it is the rate of the measure", () => {
+  const rates = [
+    ["I am imposing a Tariff of 50% on Copper.", "50%"],
+    ["I am imposing a 25% Tariff on all Steel.", "25%"],
+    ["I will raise Tariffs on Canada to 35%.", "35%"],
+    ["China will be charged a 100% Additional Tariff, starting November 1st.", "100%"],
+    ["We are increasing the Tariffs on Canada by 10% over what they are paying now.", "10%"],
+  ];
+  for (const [text, rate] of rates) assert.match(summarise(text), new RegExp(` at ${rate}`), text);
+
+  for (const text of [
+    "Iran, with 301% Inflation, is hitting our Oil tankers and driving up Oil prices.",
+    "Tariffs have cut our Trade Deficit by 60%.",
+    "NVIDIA IS UP 47% SINCE TRUMP TARIFFS.",
+    "Drug Prices are down, with Price Differences of 300, 400, or even 700%!",
+    "Tariffs are bringing Factories back, and we will have a 15% Corporate Tax for them.",
+  ]) assert.doesNotMatch(summarise(text), / at \d/, text);
+});
+
+test("does not present an unrelated dollar amount as the size of the measure", () => {
+  const s = summarise("Canada used a FAKE advertisement of Ronald Reagan speaking about Tariffs. The ad was for $75,000.");
+  assert.doesNotMatch(s, /\$/);
+});
+
 test("says who it helps and who it hurts, in plain words", () => {
   const s = summarise("I am imposing a 25% Tariff on all STEEL coming into the United States.");
   assert.match(s, /tailwind for/i);
@@ -41,12 +65,24 @@ test("a floated idea is not described as a commitment", () => {
   assert.match(s, /floated rather than committed/i);
 });
 
-test("an ambiguous direction is flagged, not papered over", () => {
-  // Names the lever but not whether it is being applied or lifted. The summary
-  // must say so, because the exposure lists flip entirely on that answer.
+test("an ambiguous direction is flagged, and nobody is named on either side", () => {
+  // Names the lever but not whether it is being applied or lifted. Who is helped
+  // and who is hurt flips entirely on that answer, so the summary says so.
   const s = summarise("The tariff situation with steel is complicated and has many angles.");
   assert.match(s, /does not make clear whether the measure is being applied or lifted/i);
   assert.match(s, /flip both sides/i);
+  assert.doesNotMatch(s, /tailwind|headwind|NUE|TSLA/);
+});
+
+test("an unclear rate, tax or price story is not described as a measure being lifted", () => {
+  const s = summarise("Interest Rates are the biggest problem we have at the Federal Reserve.");
+  assert.match(s, /does not say which way/i);
+  assert.doesNotMatch(s, /applied or lifted/i);
+});
+
+test("a rate story says who the direction is about", () => {
+  assert.match(summarise("The Federal Reserve must CUT Interest Rates, NOW!"), /favourably at stocks/i);
+  assert.match(summarise("Oil prices have dropped to $50 a barrel."), /unfavourably at oil producers/i);
 });
 
 test("a post naming no mechanism at all is described as such", () => {
@@ -96,10 +132,11 @@ test("long exposure lists are truncated rather than dumped", () => {
   assert.ok(s.length < 400, `summary should stay readable on a lock screen, got ${s.length} chars`);
 });
 
-test("launch summary states the latency limit rather than implying an edge", () => {
-  const post = { text: "My Official Coin is HERE! Buy $TRUMP now.", source: "truth_social" };
-  const s = explainLaunch(post, detectLaunch(post.text));
+test("launch summary states the measured delay rather than implying an edge", () => {
+  const now = Date.parse("2026-12-10T18:00:00Z");
+  const post = { text: "My Official Coin is HERE! Buy $TRUMP now.", source: "truth_social", ts: now - 40 * 60_000 };
+  const s = explainLaunch(post, detectLaunch(post.text), now);
   assert.match(s, /\$TRUMP/);
-  assert.match(s, /5-20 minutes behind/);
+  assert.match(s, /40 min behind the post/);
   assert.match(s, /not as a chance to be early/i);
 });

@@ -72,6 +72,125 @@ test("a ticker on both sides is reported as mixed, never as both", () => {
   assert.ok(r.mixed.length > 0, "the contested names should be surfaced as mixed");
 });
 
+test("a cut in a rate, tax or price is read as a cut, not as a measure being lifted", () => {
+  const cases = [
+    ["The Federal Reserve must CUT Interest Rates, NOW!", "bullish"],
+    ["The Federal Reserve just announced another Interest Rate hike.", "bearish"],
+    ["Interest Rates will be immediately lifted to take care of potential Inflation.", "bearish"],
+    ["I signed the LARGEST TAX CUT in American history.", "bullish"],
+    ["The Democrats want the biggest tax hike in history.", "bearish"],
+    ["We are cutting prescription drug prices by 80%.", "bearish"],
+    ["Oil prices have dropped to $50 a barrel.", "bearish"],
+    ["Oil prices are soaring because of the war.", "bullish"],
+  ];
+  for (const [text, want] of cases) assert.equal(score(text).direction, want, text);
+});
+
+test("oil supply news reads the other way round from oil price news", () => {
+  assert.equal(score("OPEC will cut production of crude next month.").direction, "bullish");
+  assert.equal(score("OPEC is increasing production of crude next month.").direction, "bearish");
+  // Cutting something other than supply says nothing about supply.
+  assert.equal(score("Other Countries should cut Taxes and, where possible, DRILL BABY DRILL.").direction, "unclear");
+  // One lever, so a post that mentions both sides of it is not scored twice.
+  const both = score("Oil prices are dropping because we DRILL, BABY, DRILL!");
+  assert.equal(both.direction, "bearish");
+  assert.equal(both.mechanisms.length, 1);
+});
+
+test("a drug-price cut counts against drug companies and nobody else", () => {
+  const r = score("We are cutting prescription drug prices by 80%, just like Oil and Gas, and Germany will pay more.");
+  assert.ok(r.bearish.includes("LLY") && r.bearish.includes("PFE"), `bearish: ${r.bearish}`);
+  assert.deepEqual(r.bullish, []);
+  assert.ok(!r.bearish.includes("XOM") && !r.bearish.includes("TSLA"));
+});
+
+test("a refused or opposed cut is not reported as a cut", () => {
+  for (const t of [
+    "Powell refuses to lower Interest Rates.",
+    "Sadly, he voted against the Biggest Tax Cut in History.",
+    "Stop the Largest Tax Hike in History.",
+  ]) assert.equal(score(t).direction, "unclear", t);
+  // The rejected half is ignored, so the half he is asking for still counts.
+  assert.equal(score("Rather than raising Interest Rates, they should lower them.").direction, "bullish");
+  assert.equal(score("Joe wants to END the TAX CUTS and raise taxes on every family.").direction, "bearish");
+});
+
+test("the verb has to be about the rate, not about something else in the sentence", () => {
+  for (const t of [
+    "The Federal Reserve Board just drove down the Stock Market 1500 points, or 2.3 Trillion Dollars.",
+    "High Interest Rates and Inflation are choking our great middle class, and our Stock Market is rising only because of the Polls.",
+    "Fed Chair Powell blames migrants for the rising unemployment rate.",
+  ]) assert.equal(score(t).direction, "unclear", t);
+});
+
+test("no direction is claimed for the debt ceiling or a shutdown", () => {
+  // Raising, suspending and ending one are all good news, and he says all three.
+  for (const t of [
+    "This is the time to terminate the Debt Ceiling!",
+    "I am announcing that the Government Shutdown is over.",
+    "The Administration has just avoided a Government Shutdown, effective immediately, and 75% of Congress voted for it.",
+  ]) assert.equal(score(t).direction, "unclear", t);
+  assert.equal(score("I am announcing a STIMULUS payment of $2,000 for every family.").direction, "bullish");
+});
+
+test("naming a new Fed chair is not a rate move", () => {
+  const r = score("I am pleased to announce that I am nominating Kevin Warsh to be Chairman of the Federal Reserve.");
+  assert.equal(r.direction, "unclear");
+});
+
+test("a country is only attributed when the news is about trade with it", () => {
+  const fed = score("The Biggest Problem we have isn't China, it's the Fed, and their ridiculous Interest Rate hikes!");
+  assert.equal(fed.direction, "bearish");
+  assert.deepEqual([...fed.bullish, ...fed.bearish], []);
+  const deal = score("I am pleased to announce a great new Trade Deal with China!");
+  assert.ok(deal.bullish.includes("BABA"));
+});
+
+test("an unclear direction names nobody as helped or hurt", () => {
+  const r = score("The tariff situation with steel, cars and China is complicated and has many angles.");
+  assert.equal(r.direction, "unclear");
+  assert.deepEqual([r.bullish, r.bearish, r.mixed], [[], [], []]);
+  assert.deepEqual(r.tickers, r.named);
+});
+
+test("steel tariffs name steelmakers that still trade", () => {
+  const r = score("I will be imposing a 25% Tariff on all STEEL coming into the United States.");
+  assert.ok(r.bullish.includes("NUE"));
+  assert.ok(!r.bullish.includes("X"), "US Steel left the exchange in 2025");
+});
+
+test("routine renewals, endorsements and calls to vote stay below the alert bar", () => {
+  const routine = [
+    "Continuation of the National Emergency With Respect to the Global Illicit Drug Trade",
+    "It is my Great Honor to endorse a fantastic Candidate, who will Cut Taxes, impose TARIFFS on China and defend our STEEL Workers!",
+    "TO THE GREAT PEOPLE OF INDIANA, GET OUT AND VOTE! The Federal Reserve and Interest Rates are on the ballot, November 3.",
+  ];
+  for (const text of routine) {
+    const r = scorePost({ text, source: "federal_register" });
+    assert.ok(r.score < BAND_MEDIUM, `${r.score} for: ${text}`);
+    assert.match(r.why.join(" "), /routine/);
+  }
+  // A new emergency is news. Only the yearly renewal is routine.
+  const fresh = scorePost({ text: "Declaring a National Emergency With Respect to Iran, and Imposing Sanctions", source: "whitehouse" });
+  assert.ok(fresh.score >= BAND_MEDIUM, `${fresh.score}`);
+});
+
+test("drug trafficking is not a pharmaceutical story", () => {
+  const cartel = score("I am imposing Sanctions on the Cartels, effective immediately, for bringing Drugs into our Country.");
+  assert.ok(!cartel.subjects.includes("pharmaceuticals"));
+  assert.ok(!cartel.bearish.includes("LLY"));
+  const pharma = score("I am imposing a 100% Tariff on all branded Pharmaceuticals and prescription drugs, effective October 1.");
+  assert.ok(pharma.subjects.includes("pharmaceuticals"));
+  assert.ok(pharma.bearish.includes("LLY"));
+});
+
+test("somebody else called Powell is not the Federal Reserve", () => {
+  assert.deepEqual(score("Congratulations to Tracey Powell, a great candidate for the Indiana State Senate.").mechanisms, []);
+  for (const t of ['Jerome "Too Late" Powell is a disaster!', "Powell must act NOW.", "Fed Chair Powell will speak today."]) {
+    assert.equal(score(t).mechanisms[0]?.key, "fed", t);
+  }
+});
+
 test("hedged musing scores far below the equivalent commitment", () => {
   const committed = score("I am imposing a 50% tariff on semiconductors, effective immediately.");
   const hedged = score("We are thinking about maybe looking at tariffs on semiconductors.");
@@ -192,4 +311,32 @@ test("company names that are ordinary words never auto-match", () => {
   ]) {
     assert.deepEqual(score(t).named, [], `false positive on: ${t}`);
   }
+});
+
+test("only goods and countries in the announcement itself are listed", () => {
+  // Three real posts. The country he is flying to, the steel in a needle and a
+  // price cut in the same breath are not what the measure is about.
+  const visit = score(
+    "I am now heading to China, from the Philippines, where we had a wonderful meeting on Trade. " +
+    "I am pleased to announce that we made a new and completely different Trade Deal with the Philippines."
+  );
+  assert.equal(visit.direction, "bullish");
+  assert.deepEqual(visit.bullish, []);
+
+  const needles = score(
+    // The archive drops line breaks, which welds one paragraph to the next.
+    "If you need a needle, it should be made of American Steel in the U.S.A." +
+    "The reason for BD's announcement is my strong Medical Device TARIFFS, which will be in place by the end of the year."
+  );
+  assert.equal(needles.direction, "bearish");
+  assert.deepEqual([...needles.bullish, ...needles.bearish, ...needles.subjects], []);
+});
+
+test("a cut elsewhere in the sentence does not lift the tariff", () => {
+  const r = score(
+    "This massive Onshoring WIN is thanks to my strong Pharmaceutical Tariffs, which have led to over " +
+    "600 BILLION DOLLARS in new Pharma Investments, and lower Drug Prices."
+  );
+  assert.equal(r.direction, "unclear");
+  assert.equal(score("The Tariffs on all Goods coming from Canada have been removed, effective immediately.").direction, "bullish");
 });
