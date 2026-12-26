@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "backtest:momentum": "node scripts/backtest-momentum.mjs",
+    "backtest:breakout": "node scripts/backtest-breakout.mjs"
   },
   "engines": {
     "node": ">=18"

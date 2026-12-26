@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { buildQuoteAt, WARMUP, runBacktest, buyAndHold } from "../lib/backtest.js";
+import { seeded } from "../lib/sampling.js";
 
 // ---------- fixtures ----------
 const DAY = 864e5;
@@ -126,4 +127,33 @@ test("runBacktest refuses a universe with no usable history", () => {
   const r = runBacktest({ symbols: [{ symbol: "X", name: "X", bars: series(20) }], benchmarkBars: series(20) });
   assert.equal(r.days, 0);
   assert.ok(r.warning, "should explain why nothing ran");
+});
+
+test("without SPY there is no comparison, and the result says so", () => {
+  for (const benchmarkBars of [[], series(20)]) {
+    const r = runBacktest({ symbols: [{ ...meta, bars: series(400) }], benchmarkBars });
+    assert.match(r.warning, /SPY/);
+    assert.equal(r.vsBenchmarkPct, null);
+    assert.equal(r.benchmark.returnPct, null);
+    assert.equal(typeof r.metrics.totalReturnPct, "number");
+  }
+  assert.equal(runBacktest({ symbols: [{ ...meta, bars: series(400) }], benchmarkBars: series(400) }).warning, null);
+});
+
+test("a replay takes breakouts, and only on the day a close passes the year's high", () => {
+  const random = seeded(3);
+  const symbols = Array.from({ length: 30 }, (_, k) => {
+    let c = 100;
+    return { symbol: `W${k}`, name: `Walk ${k}`, bars: series(460).map((b) => ({ ...b, c: (c *= 1 + (random() - 0.48) * 0.04) })) };
+  });
+  const r = runBacktest({ symbols, benchmarkBars: series(460), risk: "high" });
+  const breakouts = r.trades.filter((t) => t.kind === "breakout");
+  assert.ok(breakouts.length > 0, "none were taken");
+  for (const t of breakouts) {
+    const { bars } = symbols.find((s) => s.symbol === t.symbol);
+    const i = bars.findIndex((b) => b.t === t.openedAt);
+    const high = Math.max(...bars.slice(Math.max(0, i - 251), i).map((b) => b.c));
+    assert.ok(bars[i].c > high - 0.01 && bars[i - 1].c <= high, `${t.symbol} on day ${i}`);
+  }
+  assert.equal(runBacktest({ symbols, benchmarkBars: series(460), risk: "medium" }).trades.some((t) => t.kind === "breakout"), false);
 });

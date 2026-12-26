@@ -3,28 +3,35 @@
 // gets an instant response and we stay gentle with the upstream APIs.
 //
 //   stocks  : CNBC batch quotes for the whole universe (cheap, ~every 60s)
-//   enrich  : CNBC daily charts for the *displayed* subset -> RSI/SMA/spark (~5m)
+//   charts  : one CNBC daily chart for each stock after each close -> RSI/SMA/rating
 //   crypto  : CoinGecko (~90s)
 //   news    : Google News RSS (~5m)
 
 import "./lib/config.js"; // loads optional .env keys before anything reads them
 import express from "express";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasFinnhub, fetchAnalyst, fetchEarnings } from "./lib/finnhub.js";
 import { hasFred, fetchMacroIndicators } from "./lib/fred.js";
-import { PaperEngine, RISK_PROFILES } from "./lib/paper.js";
-import { runBacktest } from "./lib/backtest.js";
+import { PaperEngine, decideEntry, isRisk, isSameCoin } from "./lib/paper.js";
+import { DailyBacktest } from "./lib/backtest-daily.js";
 import { MomentumEngine, formationReturn } from "./lib/momentum.js";
 
-import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isForeign } from "./lib/universe.js";
+import { INDICES, EQUITIES, ALL_STOCK_SYMBOLS, normalizeSymbol, displayName, registerSymbols, currencyOf, isScanned } from "./lib/universe.js";
 import { fetchScanUniverse } from "./lib/sp500.js";
 import {
-  fetchQuotes, fetchSingleQuote, fetchChart, fetchEnrichment,
-  rescoreWithEnrichment, mapPool,
+  fetchQuotes, fetchSingleQuote, fetchChart, fitsYearRange,
+  rescoreWithEnrichment, mapPool, datedCloses,
 } from "./lib/cnbc.js";
-import { fetchTopCrypto, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
+import { ChartStore } from "./lib/charts.js";
+import { limiter } from "./lib/limiter.js";
+import { isDoubtful } from "./lib/splits.js";
+import { isUsMarketOpen } from "./lib/session.js";
+import { needsSpyStart, startSpy } from "./lib/book.js";
+import { localWritesOnly } from "./lib/guard.js";
+import { fetchTopCrypto, fetchCoins, fetchTrendingCrypto, fetchGlobalCrypto } from "./lib/crypto.js";
 import { fetchNews, fetchSymbolNews, fetchMacroNews } from "./lib/news.js";
 import { themesForSymbol, newsSentiment, eventRisk } from "./lib/catalysts.js";
 import { fetchProfile } from "./lib/profile.js";
@@ -46,57 +53,95 @@ function convictionCtx(q, extra = {}) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 4000;
+// Where the books and saved lists live. Tests point this at a temporary folder.
+const DATA_DIR = process.env.PAPERTRAIL_DATA_DIR || path.join(__dirname, "data");
 
 // Simulated paper-trading autopilot (fake money — validates the app's signals).
-const paper = new PaperEngine({ file: path.join(__dirname, "data", "paper.json") });
+const paper = new PaperEngine({ file: path.join(DATA_DIR, "paper.json") });
 
 // H1 traded forward: 12-1 momentum, top 15, monthly, no stops. Its own book, so
 // it can be compared head-to-head with the breakout autopilot and with SPY.
-// The backtest said H1 has an edge but was inflated by survivorship + hindsight.
+// In the backtest most of H1's edge is hindsight (docs/results/momentum.json).
 // This is the honest test: picks made before the outcome is known.
 const momentum = new MomentumEngine({
-  file: path.join(__dirname, "data", "momentum.json"),
+  file: path.join(DATA_DIR, "momentum.json"),
   topN: 15,
   rebalanceDays: 28,
+  minRanked: 1000, // of about 1,500: never rebalance from a partial download
 });
+
+// The momentum ranking and the daily ratings each ask for about 1,500 charts, so they
+// take turns.
+const oneAtATime = limiter(1);
+const refreshMomentum = () => (momentum.isDue() ? oneAtATime(rebalanceMomentum) : null);
 
 // Universe rule, fixed and deliberately dumb: every stock the dashboard tracks.
 // No screening, no cherry-picking — that's the whole point.
-async function refreshMomentum() {
+async function rebalanceMomentum() {
   if (!momentum.isDue()) return;
   try {
     log(`momentum[SIM] rebalance due — ranking ${EQUITIES.length} stocks by 12-1 momentum…`);
+    const results = await mapPool(EQUITIES, 3, async (sym) => {
+      const { points } = await fetchChart(sym, "5Y"); // ~10yr weekly
+      return { symbol: sym, momentum: formationReturn(points, points.length - 1), year: points.slice(-53) };
+    }, 100);
     // Live prices to trade at. The weekly bars are for RANKING only: their last
     // bar is a stale week-close and can sit >15% away from the current market,
     // which would book a fake gain/loss the moment we mark to market.
-    const livePrice = new Map(store.stocks.quotes.filter((q) => q.price > 0).map((q) => [q.symbol, q.price]));
-    const results = await mapPool(EQUITIES, 4, async (sym) => {
-      const { points } = await fetchChart(sym, "5Y"); // ~10yr weekly
-      const i = (points?.length ?? 0) - 1;
-      const m = formationReturn(points, i);
-      const price = livePrice.get(sym);
-      if (m == null || !(price > 0)) return null;
-      return { symbol: sym, name: displayName(sym), price, momentum: m };
-    }, 100);
+    // Ranking takes minutes, so the live prices are read after it.
+    const live = new Map(freshStocks().filter((q) => q.price > 0 && inScan(q)).map((q) => [q.symbol, q]));
     const ranked = results
-      .filter((r) => r.ok && r.value)
-      .map((r) => r.value)
+      .filter((r) => r.ok && r.value.momentum != null && live.has(r.value.symbol))
+      .filter(({ value: { symbol, year } }) => fitsYearRange(year, live.get(symbol)))
+      .map(({ value: { symbol, momentum } }) => {
+        const { price, lastClose } = live.get(symbol);
+        return { symbol, name: displayName(symbol), price, lastClose, momentum };
+      })
       .sort((a, b) => b.momentum - a.momentum);
     if (momentum.rebalance(ranked, Date.now())) {
       log(`momentum[SIM] rebalanced from ${ranked.length} ranked → top ${momentum.topN}: ` +
           momentum.state.positions.map((p) => p.symbol).join(", "));
     } else {
-      log(`momentum[SIM] skipped — only ${ranked.length} ranked, need ${momentum.topN}`);
+      log(`momentum[SIM] waiting: ${ranked.length} stocks ranked, and either that is too few or a holding may have split`);
     }
   } catch (err) {
     log(`momentum refresh failed: ${err.message}`);
   }
 }
 
-function markMomentum() {
-  const prices = {};
-  for (const q of store.stocks.quotes) if (q.price > 0) prices[q.symbol] = q.price;
-  if (Object.keys(prices).length) momentum.mark(prices, Date.now());
+function markMomentum(bars) {
+  const quotes = Object.fromEntries(freshStocks().map((q) => [q.symbol, q]));
+  if (Object.keys(quotes).length) momentum.mark(quotes, Date.now(), bars).forEach(logSplit);
+}
+
+const logSplit = ({ symbol, ratio }) =>
+  log(`${symbol} has split: ${ratio.toFixed(4)} new shares for each old one. Its share count, prices and stop were restated.`);
+
+// Two years of daily closes, asked for at most once in ten minutes.
+const closesCache = new Map(); // symbol -> { at, closes }
+async function dailyCloses(sym) {
+  const hit = closesCache.get(sym);
+  if (Date.now() - hit?.at < 10 * 60_000) return hit.closes;
+  const { points } = await fetchChart(sym, "3M").catch(() => ({ points: [] })); // ~2yr daily
+  if (!points.length) log(`no daily chart for ${sym}, trying again in ten minutes`);
+  closesCache.set(sym, { at: Date.now(), closes: datedCloses(points) });
+  return closesCache.get(sym).closes;
+}
+
+// The closes of any holding whose price has jumped so far that it may have split.
+async function chartsForDoubtful() {
+  const quotes = new Map(freshStocks().map((q) => [q.symbol, q]));
+  const doubtful = [...paper.state.positions, ...momentum.state.positions]
+    .filter((p) => !p.isCrypto && isDoubtful(p, quotes.get(p.symbol)))
+    .map((p) => p.symbol);
+  const bars = new Map();
+  for (const sym of new Set(doubtful)) bars.set(sym, await dailyCloses(sym));
+  return bars;
+}
+
+// A book from before the comparison with SPY starts at SPY's close before it began.
+async function fillBenchmarks() {
+  for (const { state } of [paper, momentum]) if (needsSpyStart(state)) startSpy(state, await dailyCloses("SPY"));
 }
 
 // Spot FX for the non-USD listings the book holds. Quoted as USD per 1 unit of
@@ -121,15 +166,36 @@ async function refreshFx() {
   }
 }
 
-function runPaperCycle() {
+// The books only use prices from the last few minutes. Older ones, kept on screen
+// through an outage, never reach them.
+const MAX_PRICE_AGE = 3 * 60_000;
+const isFresh = (snapshot) => Date.now() - snapshot.updatedAt < MAX_PRICE_AGE;
+const freshStocks = () => (isFresh(store.stocks) ? store.stocks.quotes.filter((q) => !q.stale) : []);
+const freshCoins = () => (isFresh(store.crypto) ? [...store.crypto.top, ...heldCoins] : []);
+
+// Coins load first and trade at night, so a new book would start with nothing but
+// coins. It waits until most stocks are rated and New York is open. Later purchases
+// only wait for the ratings.
+function mayOpenTrades(stocks) {
+  const scanned = stocks.filter(inScan);
+  const rated = scanned.filter((q) => q.conviction).length;
+  return rated > scanned.length / 2 && (paper.hasTraded || isUsMarketOpen());
+}
+
+function runPaperCycle(bars) {
   try {
+    const stocks = freshStocks();
     const actions = paper.evaluate({
-      stocks: store.stocks.quotes,
-      crypto: store.crypto.top || [],
+      stocks,
+      crypto: freshCoins(),
       fx: fxRates,
+      bars,
+      usOpen: isUsMarketOpen(),
+      mayOpen: mayOpenTrades(stocks),
       now: Date.now(),
     });
     for (const a of actions) {
+      if (a.type === "split") { logSplit(a); continue; }
       log(`paper[SIM] ${a.type === "open" ? "BUY " : "SELL"} ${a.symbol} @ $${a.price}${a.reason ? ` — ${a.reason}` : ""}${a.pnl != null ? ` (P&L $${a.pnl.toFixed(2)})` : ""}`);
     }
   } catch (err) {
@@ -138,27 +204,49 @@ function runPaperCycle() {
 }
 
 const STOCK_INTERVAL = 60_000;
-const ENRICH_INTERVAL = 180_000;
+const CHART_INTERVAL = 30 * 60_000;
 const CRYPTO_INTERVAL = 90_000;
 const NEWS_INTERVAL = 300_000;
 
 const indexSet = new Set(INDICES.map((i) => i.symbol));
+// Indexes, futures and Treasury yields such as US10Y have no company behind them. A
+// company can start with "US" too: US Bancorp is USB.
+const isIndex = (sym) => /^[.@]|^US\d+[MY]$/.test(sym);
 
-// symbol -> { rsi, sma20, sma50, ret1m, ret3m, spark }
-const enrichCache = new Map();
+const charts = new ChartStore({ file: path.join(DATA_DIR, "charts.json") });
 // symbol -> analyst consensus (only populated when a Finnhub key is set)
 const analystCache = new Map();
-// symbol -> { at, data } next-earnings info (12h TTL; dates rarely move)
+// symbol -> { at, data, failed } next-earnings info (12h TTL; dates rarely move)
 const earningsCache = new Map();
 const EARNINGS_TTL = 12 * 3600_000;
+const EARNINGS_RETRY = 5 * 60_000; // after a failed lookup
+const hasEarnings = (hit) => hit != null && Date.now() - hit.at < (hit.failed ? EARNINGS_RETRY : EARNINGS_TTL);
 
 async function getEarnings(sym) {
   if (!hasFinnhub()) return null;
   const hit = earningsCache.get(sym);
-  if (hit && Date.now() - hit.at < EARNINGS_TTL) return hit.data;
-  const data = await fetchEarnings(sym).catch(() => null);
-  earningsCache.set(sym, { at: Date.now(), data });
-  return data;
+  if (hasEarnings(hit)) return hit.data;
+  const next = await fetchEarnings(sym).then((data) => ({ data }), () => ({ data: hit?.data ?? null, failed: true }));
+  earningsCache.set(sym, { ...next, at: Date.now() });
+  return next.data;
+}
+
+// Low and medium risk avoid companies about to report. So the date is looked up for the
+// stocks they would buy, before they buy them.
+async function lookUpEarnings() {
+  if (!hasFinnhub() || !paper.profile.skipEarningsDays || !isUsMarketOpen()) return;
+  const wouldBuy = freshStocks()
+    .filter((q) => q.earningsUnknown && decideEntry({ ...q, earningsUnknown: false }, paper.profile))
+    .sort((a, b) => b.conviction.score - a.conviction.score)
+    .slice(0, 12);
+  await mapPool(wouldBuy, 2, (q) => getEarnings(q.symbol), 500);
+  wouldBuy.forEach(applyEnrichment);
+}
+
+function earningsStatus() {
+  if (!hasFinnhub()) return "unavailable";
+  const failed = [...earningsCache.values()].some((e) => e.failed && Date.now() - e.at < 30 * 60_000);
+  return failed ? "partial" : "ok";
 }
 
 const store = {
@@ -182,28 +270,20 @@ function log(msg) {
 
 function applyEnrichment(quote) {
   quote.currency = currencyOf(quote.symbol);
-  const e = enrichCache.get(quote.symbol);
-  if (!e) return quote;
-  Object.assign(quote, {
-    rsi: e.rsi ?? quote.rsi,
-    sma20: e.sma20 ?? quote.sma20,
-    sma50: e.sma50 ?? quote.sma50,
-    sma200: e.sma200 ?? quote.sma200,
-    macdHist: e.macdHist ?? quote.macdHist,
-    ret1m: e.ret1m ?? quote.ret1m,
-    ret3m: e.ret3m ?? quote.ret3m,
-    ret6m: e.ret6m ?? quote.ret6m,
-    spark: e.spark ?? quote.spark,
-  });
+  const technicals = charts.read(quote);
+  if (!technicals) return quote;
+  Object.assign(quote, technicals);
   rescoreWithEnrichment(quote);
   // Full conviction + entry once we have real technicals (folds in analyst
   // consensus + upcoming earnings when cached for this symbol).
   if (quote.rsi != null && quote.sma50 != null) {
-    const earnings = earningsCache.get(quote.symbol)?.data ?? null;
+    const lookup = earningsCache.get(quote.symbol);
+    const earnings = lookup?.data ?? null;
     const ctx = convictionCtx(quote, { analyst: analystCache.get(quote.symbol), earnings });
     quote.conviction = computeConviction(ctx);
     quote.entry = computeEntry(ctx);
     quote.earnings = earnings;
+    quote.earningsUnknown = hasFinnhub() && (!lookup || lookup.failed === true);
   }
   return quote;
 }
@@ -212,7 +292,11 @@ function applyEnrichment(quote) {
 // With small caps in the universe, liquidity gates keep thin/penny names from
 // polluting the lists: their delayed prints and easy multi-percent swings
 // would otherwise dominate every board.
-function rankEquities(equities) {
+// Only scanned names priced in dollars take part. A pinned fund, or a listing that
+// turns out to be foreign, would be compared on the wrong scale.
+const inScan = (q) => isScanned(q.symbol) && q.currency === "USD";
+function rankEquities(quotes) {
+  const equities = quotes.filter(inScan);
   const liquid = (q, minVol) => (q.price ?? 0) >= 3 && Math.max(q.volume ?? 0, q.avgVol10 ?? 0) >= minVol;
   const byChange = equities.filter((q) => q.changePct != null && liquid(q, 100_000))
     .sort((a, b) => b.changePct - a.changePct);
@@ -228,11 +312,32 @@ function rankEquities(equities) {
   };
 }
 
+// Works the ratings and lists out again after something they depend on has changed.
+function rerate() {
+  store.stocks.indices.forEach(applyEnrichment);
+  store.stocks.quotes.forEach(applyEnrichment);
+  Object.assign(store.stocks, rankEquities(store.stocks.quotes));
+}
+
+const KEEP_QUOTE = 60 * 60_000;
+let foreignNames = "";
+let firstScanDone;
+const firstScan = new Promise((resolve) => { firstScanDone = resolve; });
+
 async function refreshStocks() {
   try {
-    const quotes = (await fetchQuotes(ALL_STOCK_SYMBOLS)).map(applyEnrichment);
-    const got = new Set(quotes.map((q) => q.symbol));
-    const errors = ALL_STOCK_SYMBOLS.filter((s) => !got.has(s)).length;
+    // Everything the books hold is priced too, even when it is outside the scan.
+    const held = [...paper.state.positions, ...momentum.state.positions].filter((p) => !p.isCrypto).map((p) => p.symbol);
+    const wanted = [...new Set([...ALL_STOCK_SYMBOLS, ...held])];
+    const fresh = await fetchQuotes(wanted);
+    if (!fresh.length) throw new Error("no quotes came back");
+
+    // One failed request drops 40 stocks. Show their last quotes until they return.
+    const got = new Set(fresh.map((q) => q.symbol));
+    const missing = wanted.filter((s) => !got.has(s));
+    const last = new Map([...store.stocks.indices, ...store.stocks.quotes].map((q) => [q.symbol, q]));
+    const kept = missing.map((s) => last.get(s)).filter((q) => q && Date.now() - q.updated < KEEP_QUOTE);
+    const quotes = [...fresh, ...kept.map((q) => ({ ...q, stale: true }))].map(applyEnrichment);
 
     const indices = INDICES
       .map((i) => {
@@ -248,44 +353,48 @@ async function refreshStocks() {
       indices,
       quotes: equities,
       ...rankEquities(equities),
-      errors,
+      errors: missing.length,
     };
-    store.status.stocks = equities.length < EQUITIES.length / 2 ? "degraded" : "ok";
-    log(`stocks: ${equities.length} equities, ${indices.length} indices, ${errors} missing`);
-    runPaperCycle();
-    markMomentum();
+    store.status.stocks = fresh.length < wanted.length / 2 ? "degraded" : "ok";
+    log(`stocks: ${equities.length} equities, ${indices.length} indices, ${missing.length} missing`);
+    const foreign = equities.filter((q) => isScanned(q.symbol) && !inScan(q)).map((q) => `${q.symbol} (${q.currency})`).join(", ");
+    if (foreign && foreign !== foreignNames) log(`stocks: left out of the lists, not priced in US dollars: ${foreign}`);
+    foreignNames = foreign;
+    firstScanDone();
+    const bars = await chartsForDoubtful();
+    await fillBenchmarks();
+    await lookUpEarnings();
+    runPaperCycle(bars);
+    markMomentum(bars);
   } catch (err) {
     store.status.stocks = "error";
     log(`stocks refresh failed: ${err.message}`);
   }
 }
 
-// Pull daily charts only for the symbols we actually surface, so RSI/SMA/spark
-// stay fresh without hammering the chart endpoint with the whole universe.
-async function refreshEnrichment() {
+// Chart every scanned stock once after each close, so that all of them have a rating
+// and the radar compares them on the same terms. It takes about five minutes.
+const refreshCharts = () => oneAtATime(async () => {
   try {
     const s = store.stocks;
-    const wanted = new Set([
-      ...INDICES.map((i) => i.symbol),
-      ...[...s.gainers, ...s.losers, ...s.mostActive, ...s.opportunities].map((q) => q.symbol),
-    ]);
-    const symbols = [...wanted].slice(0, 60);
-    if (!symbols.length) return;
-    const results = await mapPool(symbols, 3, (sym) => fetchEnrichment(sym), 120);
-    let ok = 0;
-    for (const r of results) {
-      if (r.ok && r.value) { enrichCache.set(r.value.symbol, r.value); ok++; }
+    const held = new Set(paper.state.positions.filter((p) => !p.isCrypto && !p.manual).map((p) => p.symbol));
+    // The autopilot's holdings come first, because its stops need the chart. Then the
+    // stocks on show.
+    const first = [
+      ...s.indices, ...s.quotes.filter((q) => held.has(q.symbol)),
+      ...s.opportunities, ...s.gainers, ...s.losers, ...s.mostActive,
+    ];
+    for (const batch of [[...new Set(first)], s.quotes.filter(inScan)]) {
+      const result = await charts.update(batch);
+      if (!result) continue;
+      rerate();
+      const rated = store.stocks.quotes.filter((q) => q.conviction).length;
+      log(`charts: ${result.done} of ${result.wanted} fetched, ${rated} of ${store.stocks.quotes.length} stocks rated`);
     }
-    // Merge into the live snapshot immediately so sparklines/RSI show up now,
-    // rather than waiting for the next stock cycle.
-    store.stocks.indices.forEach(applyEnrichment);
-    store.stocks.quotes.forEach(applyEnrichment);
-    Object.assign(store.stocks, rankEquities(store.stocks.quotes));
-    log(`enrichment: ${ok}/${symbols.length} charts merged`);
   } catch (err) {
-    log(`enrichment failed: ${err.message}`);
+    log(`charts failed: ${err.message}`);
   }
-}
+});
 
 // Pull real analyst consensus for the names we surface on cards, so their 1–5
 // rating reflects Wall Street too. Only runs when a Finnhub key is configured.
@@ -301,9 +410,7 @@ async function refreshAnalyst() {
       const r = results[i];
       if (r.ok && r.value) { analystCache.set(wanted[i], r.value); ok++; }
     }
-    // Recompute conviction with the analyst overlay and re-rank.
-    store.stocks.quotes.forEach(applyEnrichment);
-    Object.assign(store.stocks, rankEquities(store.stocks.quotes));
+    rerate(); // with the analyst overlay
     log(`analyst: ${ok}/${wanted.length} consensus merged`);
   } catch (err) {
     log(`analyst refresh failed: ${err.message}`);
@@ -317,17 +424,12 @@ async function refreshEarnings() {
   try {
     const s = store.stocks;
     const wanted = [...new Set([...s.opportunities, ...s.gainers, ...s.mostActive].map((q) => q.symbol))]
-      .filter((sym) => {
-        const hit = earningsCache.get(sym);
-        return !hit || Date.now() - hit.at >= EARNINGS_TTL;
-      })
+      .filter((sym) => !hasEarnings(earningsCache.get(sym)))
       .slice(0, 20);
     if (!wanted.length) return;
     const results = await mapPool(wanted, 2, (sym) => getEarnings(sym), 500);
     const ok = results.filter((r) => r.ok && r.value).length;
-    // Re-apply so cards pick up earnings badges + entry warnings now.
-    store.stocks.quotes.forEach(applyEnrichment);
-    Object.assign(store.stocks, rankEquities(store.stocks.quotes));
+    rerate(); // cards pick up earnings badges + entry warnings now
     log(`earnings: ${ok}/${wanted.length} upcoming dates cached`);
   } catch (err) {
     log(`earnings refresh failed: ${err.message}`);
@@ -347,21 +449,38 @@ async function refreshEcon() {
   }
 }
 
+function rateCoin(c) {
+  const ctx = { isCrypto: true, price: c.price, change24h: c.change24h, change7d: c.change7d };
+  c.conviction = computeConviction(ctx);
+  c.entry = computeEntry(ctx);
+  return c;
+}
+
+// Coins the book holds that are no longer in the top 50. They are priced, not listed.
+let heldCoins = [];
+async function fetchHeldCoins(top) {
+  const missing = paper.state.positions.filter((p) => p.isCrypto && !top.some((c) => isSameCoin(p, c)));
+  const ids = missing.filter((p) => p.coinId).map((p) => p.coinId);
+  const symbols = missing.filter((p) => !p.coinId).map((p) => p.symbol.toLowerCase());
+  const found = await Promise.all([
+    ids.length ? fetchCoins({ ids }) : [],
+    symbols.length ? fetchCoins({ symbols }) : [],
+  ]);
+  return found.flat();
+}
+
 async function refreshCrypto() {
   try {
     const [global, topRaw, trending] = await Promise.all([
-      fetchGlobalCrypto().catch(() => null),
-      fetchTopCrypto(50).catch(() => []),
-      fetchTrendingCrypto().catch(() => []),
+      fetchGlobalCrypto().catch(() => store.crypto.global),
+      fetchTopCrypto(50),
+      fetchTrendingCrypto().catch(() => store.crypto.trending),
     ]);
-    const top = topRaw.map((c) => {
-      const ctx = { isCrypto: true, price: c.price, change24h: c.change24h, change7d: c.change7d };
-      c.conviction = computeConviction(ctx);
-      c.entry = computeEntry(ctx);
-      return c;
-    });
+    if (!topRaw.length) throw new Error("no coins came back");
+    const top = topRaw.map(rateCoin);
+    heldCoins = (await fetchHeldCoins(top).catch(() => [])).map(rateCoin);
     store.crypto = { updatedAt: Date.now(), global, top, trending };
-    store.status.crypto = top.length ? "ok" : "degraded";
+    store.status.crypto = "ok";
     log(`crypto: ${top.length} coins, ${trending.length} trending`);
     runPaperCycle();
   } catch (err) {
@@ -416,15 +535,22 @@ function schedule(fn, interval, delay = 0) {
 const app = express();
 app.use(express.static(path.join(__dirname, "public")));
 
+// Express 4 does not catch an error in an async route, and Node exits on one.
+const safe = (route) => (req, res, next) => route(req, res, next).catch(next);
+
+// Covers /api/paper/position/close as well. A backtest changes nothing, so it is open.
+app.use(["/api/momentum/reset", "/api/paper/reset", "/api/paper/position"], localWritesOnly);
+
 app.get("/api/dashboard", (_req, res) => {
   // Ship rankings + a breadth summary, not all ~500 raw quotes (payload size).
-  const { quotes, ...stocksLite } = store.stocks;
+  const { quotes: priced, ...stocksLite } = store.stocks;
+  const quotes = priced.filter(inScan);
   const adv = quotes.filter((q) => (q.changePct ?? 0) > 0).length;
   const dec = quotes.filter((q) => (q.changePct ?? 0) < 0).length;
   const avg = quotes.length ? quotes.reduce((a, q) => a + (q.changePct ?? 0), 0) / quotes.length : null;
   res.json({
-    serverTime: Date.now(),
     status: store.status,
+    market: { usOpen: isUsMarketOpen() },
     universeSize: EQUITIES.length,
     stocks: { ...stocksLite, breadth: { adv, dec, avg, total: quotes.length } },
     crypto: store.crypto,
@@ -433,7 +559,7 @@ app.get("/api/dashboard", (_req, res) => {
     econ: store.econ,
     djt: store.djt,
     meme: store.meme,
-    paper: paper.summary(),
+    paper: paperSummary(),
     momentum: momentum.summary(),
   });
 });
@@ -450,103 +576,92 @@ app.post("/api/momentum/reset", express.json(), (_req, res) => {
 });
 
 // Historical backtest — replays the same rules over ~2 years of real daily bars.
-// Bounded universe + cached, since it costs one chart fetch per symbol.
-let backtestCache = { at: 0, risk: null, data: null };
-const BACKTEST_TTL = 30 * 60_000;
+const dailyBacktest = new DailyBacktest({
+  names: () => EQUITIES,
+  minNames: 1000, // the built-in names alone are today's best-known winners
+  fetchBars: async (sym) => (await fetchChart(sym, "3M")).points, // "3M" is CNBC's name for ~2yr daily
+});
 
 app.post("/api/backtest", express.json(), async (req, res) => {
-  const risk = RISK_PROFILES[req.body?.risk] ? req.body.risk : paper.state.risk;
-  if (backtestCache.data && backtestCache.risk === risk && Date.now() - backtestCache.at < BACKTEST_TTL) {
-    return res.json({ ...backtestCache.data, cached: true });
-  }
+  const risk = isRisk(req.body?.risk) ? req.body.risk : paper.state.risk;
   try {
-    // Scan the names the dashboard actually surfaces (bounded for cost).
-    const s = store.stocks;
-    const universe = [...new Set([...s.opportunities, ...s.gainers, ...s.mostActive].map((q) => q.symbol))].slice(0, 30);
-    if (!universe.length) return res.status(503).json({ error: "Universe not warmed up yet — try again in a minute." });
-
-    // "3M" is CNBC's ~2yr daily-bar range (their range names are non-obvious).
-    const fetched = await mapPool([...universe, "SPY"], 4, async (sym) => {
-      const { points } = await fetchChart(sym, "3M");
-      return { symbol: sym, name: displayName(sym), bars: points };
-    }, 120);
-
-    const ok = fetched.filter((r) => r.ok && r.value.bars?.length).map((r) => r.value);
-    const benchmark = ok.find((x) => x.symbol === "SPY");
-    const symbols = ok.filter((x) => x.symbol !== "SPY");
-    if (!symbols.length) return res.status(503).json({ error: "Could not fetch enough history to backtest." });
-
-    const t0 = Date.now();
-    const result = runBacktest({ symbols, benchmarkBars: benchmark?.bars || [], risk });
-    result.tookMs = Date.now() - t0;
-    result.benchmarkSymbol = "SPY";
-    backtestCache = { at: Date.now(), risk, data: result };
-    log(`backtest[SIM] ${result.days} days, ${result.universe} symbols, ${result.metrics.trades} trades, ` +
-        `return ${result.metrics.totalReturnPct.toFixed(1)}% vs SPY ${result.benchmark.returnPct.toFixed(1)}%`);
-    res.json(result);
+    const r = await dailyBacktest.run(risk);
+    if (!r.cached) {
+      log(`backtest[SIM] ${r.days} days at ${risk} risk: ` + (r.warning ??
+        `median ${r.samples.medianVsSpyPct.toFixed(1)} points against SPY, ${r.samples.beat} of ${r.samples.count} samples beat it`));
+    }
+    res.json(r);
   } catch (err) {
     log(`backtest failed: ${err.message}`);
-    res.status(500).json({ error: `Backtest failed: ${err.message}` });
+    res.status(err.status ?? 500).json({ error: `Backtest failed: ${err.message}` });
   }
 });
 
 // Paper-trading autopilot (simulated). Full state, and reset with a risk level.
-app.get("/api/paper", (_req, res) => res.json(paper.summary()));
+const paperSummary = () => ({ ...paper.summary(), earnings: earningsStatus() });
+app.get("/api/paper", (_req, res) => res.json(paperSummary()));
 
 // Open a pinned manual position. Simulated money only — same book, same rules
 // for marking, but exempt from the engine's entry and exit logic.
-app.post("/api/paper/position", express.json(), async (req, res) => {
+const refuse = (res, status, reason) => res.status(status).json({ ok: false, reason, error: reason });
+app.post("/api/paper/position", express.json(), safe(async (req, res) => {
   const { symbol, amount, note } = req.body || {};
-  const sym = normalizeSymbol(symbol || "");
-  if (!sym) return res.status(400).json({ ok: false, reason: "symbol required" });
+  const sym = normalizeSymbol(symbol);
+  if (!sym) return refuse(res, 400, "symbol required");
 
-  const held = store.stocks.quotes.find((q) => q.symbol === sym);
-  let price = held?.price;
-  if (price == null) {
-    // Not in the cached scan yet — fetch it directly rather than refuse.
-    const [q] = await fetchQuotes([sym]).catch(() => []);
-    price = q?.price;
-  }
-  if (price == null) return res.status(404).json({ ok: false, reason: `no price for ${sym}` });
+  // Not in the latest scan: fetch it directly rather than refuse.
+  const quote = freshStocks().find((q) => q.symbol === sym) ?? (await fetchQuotes([sym]))[0];
+  const price = quote?.price;
+  if (price == null) return refuse(res, 404, `no price for ${sym}`);
 
   const currency = currencyOf(sym);
   const fxRate = fxRates[currency];
+  if (currency !== "USD" && !FX_SYMBOLS[currency]) {
+    return refuse(res, 400, `${sym} is priced in ${currency}, which PaperTrail cannot convert to US dollars`);
+  }
   if (currency !== "USD" && !(fxRate > 0)) {
-    return res.status(503).json({ ok: false, reason: `no ${currency}/USD rate available yet — try again shortly` });
+    return refuse(res, 503, `no ${currency}/USD rate available yet — try again shortly`);
   }
   const r = paper.openManual({
-    symbol: sym, name: displayName(sym), price, notional: Number(amount), note,
-    currency, fxRate: fxRate ?? 1,
+    symbol: sym, name: quote.name, price, notional: Number(amount), note,
+    currency, fxRate: fxRate ?? 1, lastClose: quote.lastClose,
   });
-  if (!r.ok) return res.status(400).json(r);
+  if (!r.ok) return refuse(res, 400, r.reason);
   log(`paper[SIM] manual open ${sym} $${Number(amount).toFixed(2)} @ ${price}`);
+  res.json(r);
+}));
+app.post("/api/paper/position/close", express.json(), (req, res) => {
+  const sym = normalizeSymbol(req.body?.symbol);
+  const r = paper.closeManual(sym);
+  if (!r.ok) return refuse(res, 404, r.reason);
+  log(`paper[SIM] manual close ${sym} @ ${r.trade.exitPrice} (P&L $${r.trade.pnl.toFixed(2)})`);
   res.json(r);
 });
 app.post("/api/paper/reset", express.json(), (req, res) => {
   const risk = req.body?.risk;
-  if (risk != null && !RISK_PROFILES[risk]) {
+  if (risk != null && !isRisk(risk)) {
     return res.status(400).json({ error: `Unknown risk level: ${risk}` });
   }
   paper.reset(risk);
   log(`paper[SIM] book reset (risk=${paper.state.risk})`);
-  res.json(paper.summary());
+  res.json(paperSummary());
 });
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, uptimeMs: Date.now() - store.startedAt, status: store.status, providers: { finnhub: hasFinnhub(), fred: hasFred() } });
 });
 
-// On-demand single quote (watchlist "add symbol"), enriched if we can.
+// One quote with its rating, for a watchlist row. Every row asks at every refresh, so a
+// scanned stock is answered from the last scan.
 app.get("/api/quote/:symbol", async (req, res) => {
   try {
     const sym = normalizeSymbol(req.params.symbol);
-    const q = await fetchSingleQuote(sym);
+    const q = freshStocks().find((x) => x.symbol === sym) ?? (await fetchSingleQuote(sym));
     try {
-      const e = await fetchEnrichment(sym);
-      enrichCache.set(sym, e);
-    } catch { /* enrichment is best-effort */ }
+      if (charts.needs(q)) await charts.load(sym);
+    } catch { /* the quote is still worth showing without a chart */ }
     // Warm earnings too so watchlist rows can badge + alert on report dates.
-    if (hasFinnhub() && !sym.startsWith(".") && !sym.startsWith("@")) await getEarnings(sym);
+    if (hasFinnhub() && !isIndex(sym)) await getEarnings(sym);
     res.json(applyEnrichment(q));
   } catch (err) {
     res.status(404).json({ error: `Could not fetch ${req.params.symbol}`, detail: err.message });
@@ -573,8 +688,7 @@ app.get("/api/analysis/:symbol", async (req, res) => {
     const closes = daily.points.map((p) => p.c);
     const m = macd(closes);
     const f = quote.fund || {};
-    const epsGrowth = f.eps && f.eps > 0 && f.feps != null ? ((f.feps - f.eps) / f.eps) * 100 : null;
-    const revGrowth = f.revenue && f.revenue > 0 && f.fsales != null ? ((f.fsales - f.revenue) / f.revenue) * 100 : null;
+    const { epsGrowth, revGrowth } = f;
 
     const technicals = {
       price: quote.price,
@@ -604,7 +718,7 @@ app.get("/api/analysis/:symbol", async (req, res) => {
       cagr5y: cagr.y5, cagr10y: cagr.y10,
     });
 
-    const isIdx = sym.startsWith(".") || sym.startsWith("@") || sym.startsWith("US");
+    const isIdx = isIndex(sym);
 
     // Optional: real analyst consensus + next earnings (Finnhub key required).
     const [analyst, earnings] = !isIdx && hasFinnhub()
@@ -616,7 +730,6 @@ app.get("/api/analysis/:symbol", async (req, res) => {
 
     const cvCtx = convictionCtx(quote, {
       ...technicals,
-      fund: { ...f, epsGrowth, revGrowth },
       analyst,  // folds real analyst consensus into the 1–5 rating
       earnings, // adds the earnings event-risk warning to the entry plan
     });
@@ -631,7 +744,7 @@ app.get("/api/analysis/:symbol", async (req, res) => {
 
     const data = {
       symbol: sym, name, quote, profile, news, technicals,
-      fundamentals: { ...f, epsGrowth, revGrowth },
+      fundamentals: f,
       cagr, outlook, conviction, entry, catalysts, analyst, earnings,
       tradingViewSymbol: toTradingView(sym, quote.exchange),
       generatedAt: Date.now(),
@@ -651,7 +764,7 @@ const TV_INDEX = {
 };
 function toTradingView(sym, exchange) {
   if (TV_INDEX[sym]) return TV_INDEX[sym];
-  if (sym.startsWith(".") || sym.startsWith("@") || sym.startsWith("US")) return null;
+  if (isIndex(sym)) return null;
   const e = (exchange || "").toUpperCase();
   let prefix = "NASDAQ";
   if (e.includes("NYSE") || e.includes("NEW YORK")) prefix = "NYSE";
@@ -671,6 +784,13 @@ app.get("/api/history/:symbol", async (req, res) => {
   }
 });
 
+// Errors come back as JSON, like every other answer, and without a stack trace.
+app.use((err, _req, res, _next) => {
+  const badRequest = err.status >= 400 && err.status < 500;
+  if (!badRequest) log(`request failed: ${err.stack}`);
+  res.status(badRequest ? err.status : 500).json({ error: badRequest ? "The request could not be read." : "Something went wrong on the server." });
+});
+
 // This machine's LAN IPv4 addresses — the URLs a phone on the same Wi-Fi uses.
 function lanUrls(port) {
   const out = [];
@@ -682,8 +802,17 @@ function lanUrls(port) {
   return out;
 }
 
-// Bind to 0.0.0.0 so other devices on the network (your phone) can reach it.
-const server = app.listen(PORT, "0.0.0.0", async () => {
+// Expand the scan universe to the live S&P 1500 (large + mid + small caps), so the
+// Opportunity Radar screens the whole investable US market plus the curated
+// momentum/ADR names. If an index list is missing, keep trying in the background.
+async function loadUniverse() {
+  const { list, breakdown, complete } = await fetchScanUniverse({ cacheFile: path.join(DATA_DIR, "universe.json") });
+  registerSymbols(list);
+  console.log(`  Scan universe: \x1b[32m${EQUITIES.length} stocks\x1b[0m (${breakdown.join(" · ")} + curated extras/ADRs)`);
+  if (!complete) setTimeout(loadUniverse, 30 * 60_000).unref();
+}
+
+async function onListening() {
   console.log("\n  \x1b[33m▁▂▃▅▂▇\x1b[0m  PAPERTRAIL is live\n");
   console.log(`  On this Mac:   http://localhost:${PORT}`);
   const lan = lanUrls(PORT);
@@ -692,23 +821,15 @@ const server = app.listen(PORT, "0.0.0.0", async () => {
     lan.slice(1).forEach((u) => console.log(`                 ${u}`));
   }
 
-  // Expand the scan universe to the live S&P 1500 (large + mid + small caps)
-  // before the first refresh, so the Opportunity Radar screens the whole
-  // investable US market plus the curated momentum/ADR names.
-  try {
-    const { list, breakdown } = await fetchScanUniverse();
-    registerSymbols(list);
-    console.log(`  Scan universe: \x1b[32m${EQUITIES.length} stocks\x1b[0m (${breakdown.join(" · ")} + curated extras/ADRs)`);
-  } catch (err) {
-    console.log(`  Scan universe: ${EQUITIES.length} stocks \x1b[2m(built-in list — index fetch failed: ${err.message})\x1b[0m`);
-  }
+  await loadUniverse();
   console.log(`  Analyst data:  ${hasFinnhub() ? "\x1b[32mFinnhub key active ✓ (analyst consensus + earnings dates)\x1b[0m" : "\x1b[2mno key (add FINNHUB_API_KEY to .env for analyst consensus)\x1b[0m"}`);
   console.log(`  Macro data:    ${hasFred() ? "\x1b[32mFRED key active ✓ (rates, CPI, yield curve)\x1b[0m" : "\x1b[2mno key (add FRED_API_KEY to .env for real macro series)\x1b[0m"}`);
   console.log("");
   // FX first and often — the paper book cannot mark foreign holdings without it.
   schedule(refreshFx, 10 * 60_000, 0);
   schedule(refreshStocks, STOCK_INTERVAL, 0);
-  schedule(refreshEnrichment, ENRICH_INTERVAL, 4000);
+  // Charts wait for the first scan, which decides whose charts are wanted first.
+  firstScan.then(() => schedule(refreshCharts, CHART_INTERVAL));
   schedule(refreshCrypto, CRYPTO_INTERVAL, 500);
   schedule(refreshNews, NEWS_INTERVAL, 1000);
   if (hasFinnhub()) {
@@ -719,15 +840,34 @@ const server = app.listen(PORT, "0.0.0.0", async () => {
   // Self-gates on isDue(); the actual rebalance only fires every 28 days.
   schedule(refreshMomentum, 6 * 60 * 60_000, 60_000);
   schedule(refreshWatchers, 5 * 60_000, 2_500);
-});
+}
 
 // Friendly message instead of a stack trace if the port is taken.
-server.on("error", (err) => {
+function onListenError(err) {
   if (err.code === "EADDRINUSE") {
     console.error(`\n  PaperTrail may already be running — port ${PORT} is in use.`);
     console.error(`  • Just open http://localhost:${PORT} in your browser, or`);
-    console.error(`  • Free the port and relaunch:  lsof -ti tcp:${PORT} | xargs kill\n`);
+    console.error(`  • Free the port and relaunch:  lsof -ti tcp:${PORT} -sTCP:LISTEN | xargs kill\n`);
     process.exit(1);
   }
   throw err;
-});
+}
+
+// True for "node server.js", false when a test imports this file.
+function isMain() {
+  try {
+    return createRequire(import.meta.url).resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
+  // Bind to 0.0.0.0 so other devices on the network (your phone) can reach it.
+  app.listen(PORT, "0.0.0.0", onListening).on("error", onListenError);
+}
+
+export {
+  app, store, paper, momentum,
+  refreshStocks, refreshCharts, refreshCrypto, refreshFx, refreshMomentum, loadUniverse,
+};

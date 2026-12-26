@@ -49,17 +49,15 @@ test("low risk requires rating 5", () => {
   assert.ok(decideEntry(eq({ conviction: { rating: 5 } }), LOW));
 });
 
-test("breakout cross qualifies only at high risk", () => {
-  const q = eq({ entry: { verdict: "WAIT_BREAKOUT", levels: { breakoutTrigger: 99 } }, price: 100 });
-  const d = decideEntry(q, HIGH);
-  assert.ok(d);
+test("a breakout qualifies only at high risk, and comes before the buy zone", () => {
+  const stretched = eq({ entry: { verdict: "WAIT_PULLBACK", levels: {} } });
+  const d = decideEntry(stretched, HIGH, 99);
   assert.equal(d.kind, "breakout");
-  assert.equal(decideEntry(q, MED), null);
-});
-
-test("breakout NOT taken while price below trigger", () => {
-  const q = eq({ entry: { verdict: "WAIT_BREAKOUT", levels: { breakoutTrigger: 110 } }, price: 100 });
-  assert.equal(decideEntry(q, HIGH), null);
+  assert.match(d.reason, /\$99/);
+  assert.equal(decideEntry(stretched, MED, 99), null);
+  assert.equal(decideEntry(eq(), HIGH, 99).kind, "breakout");
+  assert.equal(decideEntry(eq(), MED, 99).kind, "buyzone");
+  assert.equal(decideEntry(eq({ conviction: { rating: 3 } }), HIGH, 99), null);
 });
 
 test("medium risk skips imminent earnings, high risk takes and tags them", () => {
@@ -68,6 +66,13 @@ test("medium risk skips imminent earnings, high risk takes and tags them", () =>
   const d = decideEntry(q, HIGH);
   assert.ok(d);
   assert.match(d.reason, /earnings/i);
+});
+
+test("low and medium risk wait when the report date could not be looked up", () => {
+  const q = eq({ conviction: { rating: 5, score: 90 }, earningsUnknown: true });
+  assert.equal(decideEntry(q, LOW), null);
+  assert.equal(decideEntry(q, MED), null);
+  assert.ok(decideEntry(q, HIGH), "high risk takes reports anyway");
 });
 
 test("crypto qualifies on BUY_NOW but never on breakout verdict", () => {
