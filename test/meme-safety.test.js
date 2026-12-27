@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, evaluateEvm, LIMITS, canVerify } from "../lib/meme/safety.js";
+import { evaluate, evaluateEvm, checkToken, LIMITS, canVerify } from "../lib/meme/safety.js";
+import { formatAlert } from "../lib/meme/notify.js";
 
 // A Solana report that clears every check, to mutate per-case.
 const goodSol = () => ({
@@ -103,6 +104,25 @@ test("an unverified contract is disqualifying", () => {
   assert.match(r.reasons.join(" "), /source not verified/);
 });
 
+test("a check that is missing from the report is a rejection, because nobody made it", () => {
+  for (const field of ["is_honeypot", "transfer_pausable", "is_mintable", "buy_tax", "sell_tax"]) {
+    for (const value of [undefined, null, ""]) {
+      const r = evaluateEvm({ ...goodEvm(), [field]: value }, { liquidityUsd: 50000 });
+      assert.equal(r.pass, false, `${field}: ${value}`);
+      assert.match(r.reasons.join(" "), /missing/);
+    }
+  }
+  // Most reports leave this one out, good tokens included.
+  assert.equal(evaluateEvm({ ...goodEvm(), cannot_sell_all: undefined }, { liquidityUsd: 50000 }).pass, true);
+});
+
+test("a tax that is missing from the report is unknown, not 0%", () => {
+  const r = evaluateEvm({ ...goodEvm(), buy_tax: "", sell_tax: "0.02" }, { liquidityUsd: 50000 });
+  assert.equal(r.details.buyTaxPct, null);
+  assert.equal(r.details.sellTaxPct, 2);
+  assert.match(r.warnings.join(" "), /tax unknown buy \/ 2\.0% sell/);
+});
+
 test("GoPlus 0/1 flags are read as both strings and numbers", () => {
   assert.equal(evaluateEvm({ ...goodEvm(), is_honeypot: 1 }, { liquidityUsd: 5e4 }).pass, false);
   assert.equal(evaluateEvm({ ...goodEvm(), is_honeypot: "1" }, { liquidityUsd: 5e4 }).pass, false);
@@ -125,4 +145,32 @@ test("bidi/zero-width characters in a token name are disqualifying", async () =>
   assert.ok(nameRisk({ name: "‮WW", symbol: "WW" }).length > 0);
   assert.ok(nameRisk({ name: "SOL​test", symbol: "X" }).length > 0);
   assert.deepEqual(nameRisk({ name: "Bonk", symbol: "BONK" }), []);
+});
+
+test("a token named after a web address or an account passes the gate with a warning", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json(goodSol()));
+  const check = (symbol) => checkToken({ ...token, mint: "Mint111", name: `${symbol} / SOL`, symbol });
+
+  for (const symbol of ["claim-airdrop.xyz", "t.me/fakeadmin", "@FakeSupportBot"]) {
+    const r = await check(symbol);
+    assert.equal(r.pass, true, symbol);
+    assert.match(r.warnings.join(" "), /named like a web address or an account/, symbol);
+  }
+  for (const symbol of ["Bonk", "A.I.", "$MICHI", "GPT-4.5"]) {
+    assert.doesNotMatch((await check(symbol)).warnings.join(" "), /named like/, symbol);
+  }
+});
+
+test("the alert prints a token's name as code, so Telegram cannot turn it into a link", () => {
+  const symbol = "claim-airdrop.xyz";
+  const message = formatAlert({
+    token: {
+      ...token, symbol, name: `${symbol} / SOL`, dex: "raydium", mint: "Mint111", url: "https://www.geckoterminal.com/solana/pools/x",
+      fdvUsd: 5e5, volume: { h1: 1000 }, priceChange: { m15: 1, h1: 2 },
+    },
+    scored: { score: 60, band: "medium", why: [], flags: [], metrics: { ageHours: 1, accel15m: 2, buyerAccel5m: 2, buyRatio5m: 0.6 } },
+    safety: { details: {}, warnings: [] },
+  });
+  assert.ok(message.includes(symbol));
+  assert.doesNotMatch(message.replace(/<code>.*?<\/code>/g, ""), /claim-airdrop/);
 });

@@ -1,0 +1,372 @@
+{
+  "about": "Made-up replies in the shape the server sends, used to draw the page in tests.",
+  "madeAt": 1798043400000,
+  "/api/dashboard": {
+    "status": { "stocks": "ok", "crypto": "ok", "news": "ok", "djt": "ok", "meme": "ok" },
+    "market": { "usOpen": false },
+    "universeSize": 1560,
+    "stocks": {
+      "updatedAt": 1798043360000,
+      "indices": [
+        {
+          "symbol": ".EX500",
+          "name": "Example 500",
+          "price": 7378.44,
+          "changePct": 0.82,
+          "unit": null,
+          "marketState": "REGULAR",
+          "spark": [7100, 7293.24, 7041.94, 7078.07, 7372.9, 7213.02, 7088.46, 7395.76, 7388.52, 7152.78, 7379.33, 7535.47]
+        },
+        { "symbol": "EX10Y", "name": "Example 10Y Yield", "price": 5.03, "changePct": -0.04, "unit": "%", "marketState": "REGULAR", "spark": [4.8, 4.93, 4.77, 4.8, 5, 4.9, 4.82, 5.03, 5.03, 4.87, 5.03, 5.14] }
+      ],
+      "gainers": [
+        {
+          "symbol": "EXMP",
+          "name": "Example Corporation",
+          "price": 128.4,
+          "changePct": 8.29,
+          "volume": 4182300,
+          "rsi": 61.4,
+          "spark": [119.41, 123.52, 120.15, 121.62, 127.44, 125.61, 124.37, 130.4],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] }
+        },
+        {
+          "symbol": "SMPL",
+          "name": "Sample International Holdings",
+          "price": 0.8412,
+          "changePct": 6.1,
+          "volume": 4182300,
+          "rsi": null,
+          "spark": [0.78, 0.81, 0.79, 0.8, 0.83, 0.82, 0.81, 0.85],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] }
+        }
+      ],
+      "losers": [
+        {
+          "symbol": "LOSS",
+          "name": "Loss Leaders Inc",
+          "price": 1210.55,
+          "changePct": -11.59,
+          "volume": 4182300,
+          "rsi": 61.4,
+          "spark": [1125.81, 1164.55, 1132.8, 1146.63, 1201.48, 1184.22, 1172.57, 1229.4],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] }
+        }
+      ],
+      "mostActive": [
+        {
+          "symbol": "BUSY",
+          "name": "Busy Traders Group",
+          "price": 44.1,
+          "changePct": 2.02,
+          "volume": 4182300,
+          "rsi": 61.4,
+          "spark": [41.01, 42.42, 41.27, 41.77, 43.77, 43.14, 42.72, 44.79],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] }
+        }
+      ],
+      "opportunities": [
+        {
+          "symbol": "EXMP",
+          "name": "Example Corporation",
+          "price": 128.4,
+          "changePct": 8.29,
+          "volume": 4182300,
+          "rsi": 61.4,
+          "spark": [119.41, 123.52, 120.15, 121.62, 127.44, 125.61, 124.37, 130.4],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] },
+          "conviction": { "rating": 4, "label": "Favorable", "score": 71, "confidence": "Medium", "analystIncluded": true, "sub": { "trend": 82, "momentum": 64, "quality": 70, "value": 41, "risk": 58, "analyst": 77 } },
+          "entry": {
+            "verdict": "WAIT_BREAKOUT",
+            "action": "Wait · breakout",
+            "headline": "Coiled below resistance",
+            "zone": "Buy on a daily close above $138.20",
+            "reason": "Trading 7% below resistance at its recent high $138.20.",
+            "detail": "A daily close above $138.20 on strong volume confirms the breakout.",
+            "timing": "Event-driven: the trigger is the breakout, whenever it comes.",
+            "event": { "warning": "Reports earnings in 3 days. Results can gap the price." },
+            "levels": { "buyZone": [121.5, 126.25], "addZone": [118.4, 122.9], "breakoutTrigger": 138.2, "confirmAbove": 131.5, "invalidation": 112.75, "support": 117.6 }
+          },
+          "earnings": { "date": "2026-12-26", "daysAway": 3 }
+        },
+        {
+          "symbol": "SMPL",
+          "name": "Sample International Holdings",
+          "price": 0.8412,
+          "changePct": 6.1,
+          "volume": 4182300,
+          "rsi": 61.4,
+          "spark": [0.78, 0.81, 0.79, 0.8, 0.83, 0.82, 0.81, 0.85],
+          "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] }
+        }
+      ],
+      "breadth": { "adv": 1114, "dec": 428, "avg": 0.54, "total": 1554 }
+    },
+    "crypto": {
+      "global": { "marketCap": 1800994254681, "marketCapChange24h": -0.07, "btcDominance": 54.2 },
+      "trending": [{ "symbol": "EXC", "name": "Examplecoin", "thumb": "https://images.example/exc-thumb.png", "change24h": 12.4 }, { "symbol": "SMP", "name": "Samplecoin", "thumb": null, "change24h": null }],
+      "top": [
+        {
+          "symbol": "EXC",
+          "name": "Examplecoin",
+          "image": "https://images.example/exc.png",
+          "price": 64210.5,
+          "change24h": 1.2,
+          "change7d": -3.4,
+          "marketCap": 1268000000000,
+          "spark": [66000, 67398.67, 64664.98, 64603.19, 66946.16, 65062.36, 63506.74, 65965.7, 65500.74, 62911.75, 64620.02, 65673.81]
+        },
+        { "symbol": "SMP", "name": "Samplecoin Classic", "image": "https://images.example/smp.png", "price": 0.00001234, "change24h": -5.1, "change7d": 18.7, "marketCap": 4120000000, "spark": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+      ]
+    },
+    "news": {
+      "updatedAt": 1798043100000,
+      "items": [
+        { "topic": "Markets", "title": "Example headline: stocks rise & traders wait for the next one", "link": "https://news.example/articles/1?a=1&b=2", "source": "Example Wire", "published": 1798041480000 },
+        { "topic": "Technology", "title": "A second headline, about chips", "link": "https://news.example/articles/2", "source": "Sample Post", "published": 1798032600000 }
+      ]
+    },
+    "macro": {
+      "items": [
+        { "topic": "Fed / Rates", "themeLabel": "Fed / Rates", "title": "Example central bank holds rates", "link": "https://news.example/articles/3", "source": "Example Wire", "published": 1798036200000, "sentiment": "pos" },
+        { "topic": "Tariffs", "themeLabel": null, "title": "Example tariff announced", "link": "https://news.example/articles/4", "source": "Sample Post", "published": 1798011000000, "sentiment": "neg" }
+      ]
+    },
+    "econ": { "indicators": [{ "label": "Fed Funds Rate", "unit": "%", "value": 4.33, "change": 0.03, "date": "2026-12-01" }, { "label": "Unemployment", "unit": "%", "value": 4.1, "change": null, "date": "2026-11-01" }] },
+    "paper": {
+      "simulated": true,
+      "risk": "low",
+      "startingCash": 100000,
+      "cash": 61240.5,
+      "equity": 97310,
+      "createdAt": 1792859400000,
+      "dayChange": { "abs": -83.4, "pct": -0.08 },
+      "metrics": { "totalReturnPct": -2.69, "trades": 12, "winRate": 0.42, "avgWinPct": 9.1, "avgLossPct": -5.2, "profitFactor": 0.94, "maxDrawdown": 0.071 },
+      "benchmark": { "symbol": "SPY", "returnPct": 2.17, "since": 1792859400000 },
+      "rules": { "version": 2, "since": 1797870600000, "note": "A stock that was just sold is not bought again for 20 hours.", "history": [{ "version": 1, "since": 1792859400000, "trades": 11, "winRate": 0.4545, "returnPct": -1.81 }, { "version": 2, "since": 1797870600000, "trades": 1, "winRate": 0, "returnPct": -0.9 }] },
+      "pinned": { "count": 1, "cost": 225.2, "value": 219, "pnl": -6.2, "pnlPct": -2.75 },
+      "earnings": "partial",
+      "study": { "risk": "low", "from": "2025-10-15", "to": "2026-12-24", "stocks": 1486, "groups": 200, "beatSpy": 5, "medianPct": -0.78, "spyPct": 11.06 },
+      "positions": [
+        {
+          "symbol": "EXMP",
+          "name": "Example Corporation",
+          "qty": 100,
+          "entryPrice": 120,
+          "lastPrice": 128.4,
+          "cost": 12012,
+          "stop": 108,
+          "manual": false,
+          "kind": "buyzone",
+          "reason": "5/5 conviction in buy zone (Uptrend intact, holding above support $117.60.)"
+        },
+        { "symbol": "HOLD.AX", "name": "Example Index Fund", "qty": 3, "entryPrice": 75, "lastPrice": 73, "cost": 225.2, "stop": null, "manual": true, "kind": "manual", "reason": "long-term hold" }
+      ],
+      "closed": [{ "symbol": "SOLD", "name": "Sold Example Inc", "entryPrice": 50, "exitPrice": 46, "pnl": -810, "pnlPct": -8.1, "reason": "stop", "closedAt": 1798025400000 }, { "symbol": "PAST.AX", "name": "Past Example Fund", "entryPrice": 20, "exitPrice": 21, "pnl": 9.5, "pnlPct": 4.74, "reason": "closed by hand", "manual": true, "closedAt": 1797938400000 }],
+      "equityHistory": [
+        { "t": 1792859400000, "equity": 100000 },
+        { "t": 1793291400000, "equity": 100371 },
+        { "t": 1793723400000, "equity": 99398 },
+        { "t": 1794155400000, "equity": 98772 },
+        { "t": 1794587400000, "equity": 99400 },
+        { "t": 1795019400000, "equity": 99358 },
+        { "t": 1795451400000, "equity": 98235 },
+        { "t": 1795883400000, "equity": 98060 },
+        { "t": 1796315400000, "equity": 98722 },
+        { "t": 1796747400000, "equity": 98221 },
+        { "t": 1797179400000, "equity": 97181 },
+        { "t": 1797611400000, "equity": 97445 },
+        { "t": 1798043400000, "equity": 97310 }
+      ]
+    },
+    "momentum": {
+      "simulated": true,
+      "topN": 15,
+      "rebalances": 3,
+      "startingCash": 100000,
+      "cash": 5120,
+      "equity": 105420,
+      "createdAt": 1792859400000,
+      "nextRebalanceAt": 1800117000000,
+      "study": { "from": "2018-01-26", "to": "2026-12-18", "spyCagrPct": 11.02, "spyWorstFallPct": 32.23, "knownEarlyCagrPct": 39.57, "fromJoiningCagrPct": 15.14, "worstFallPct": 48.96 },
+      "metrics": { "totalReturnPct": 5.42, "trades": 4, "winRate": 0.75, "maxDrawdown": 0.034 },
+      "benchmark": { "symbol": "SPY", "returnPct": 2.17, "since": 1792859400000 },
+      "rules": { "version": 2, "since": 1797870600000, "note": "Stocks quoted in another currency are no longer bought.", "history": [{ "version": 1, "since": 1792859400000, "trades": 4, "winRate": 0.75, "returnPct": 4.1 }, { "version": 2, "since": 1797870600000, "trades": 0, "winRate": null, "returnPct": 1.27 }] },
+      "positions": [{ "symbol": "EXMOM", "name": "Momentum Example plc", "qty": 60, "entryPrice": 110, "lastPrice": 118.2, "cost": 6606.6, "momentumAtEntry": 141.3 }],
+      "equityHistory": [
+        { "t": 1792859400000, "equity": 100000 },
+        { "t": 1793291400000, "equity": 100947 },
+        { "t": 1793723400000, "equity": 100776 },
+        { "t": 1794155400000, "equity": 100892 },
+        { "t": 1794587400000, "equity": 102054 },
+        { "t": 1795019400000, "equity": 102658 },
+        { "t": 1795451400000, "equity": 102360 },
+        { "t": 1795883400000, "equity": 102853 },
+        { "t": 1796315400000, "equity": 104043 },
+        { "t": 1796747400000, "equity": 104263 },
+        { "t": 1797179400000, "equity": 104036 },
+        { "t": 1797611400000, "equity": 104894 },
+        { "t": 1798043400000, "equity": 105420 }
+      ]
+    },
+    "djt": {
+      "updatedAt": 1798040400000,
+      "origin": "github",
+      "stats": { "lastNew": 1, "telegram": "configured" },
+      "alerts": [
+        {
+          "ts": 1798032600000,
+          "sourceLabel": "Truth Social",
+          "url": "https://posts.example/117838247318597289",
+          "text": "Example post about interest rates. Read it here: https://posts.example/aLongAddressWithNoPlaceToBreakTheLineOnASmallPhone117838247318597289",
+          "session": "after-hours",
+          "score": 52,
+          "band": "medium",
+          "components": { "mechanism": 40, "entities": 3, "modality": 2, "specificity": 0, "novelty": 7 },
+          "named": ["EXMP"],
+          "bullish": ["SMPL", "EXMOM"],
+          "bearish": ["LOSS"],
+          "why": ["mechanism: Fed / Rates", "names a company"]
+        },
+        { "ts": 1797948000000, "dateOnly": true, "sourceLabel": "Federal Register", "url": "https://register.example/1", "text": "Example order about tariffs.", "session": null, "score": 51, "band": "medium", "components": { "mechanism": 38, "entities": 5, "modality": 8, "specificity": 0, "novelty": 0 }, "named": [], "bullish": [], "bearish": [], "why": ["mechanism: Tariffs"] }
+      ]
+    },
+    "meme": {
+      "updatedAt": 1798040100000,
+      "origin": "github",
+      "stats": { "pools": 80, "passedSafety": 1, "rejectedSafety": 1, "alerted": 1 },
+      "candidates": [
+        {
+          "symbol": "EXDOG",
+          "network": "solana",
+          "dex": "exampleswap",
+          "score": 81,
+          "band": "high",
+          "url": "https://charts.example/exdog",
+          "liquidityUsd": 84210,
+          "fdvUsd": 1240000,
+          "volumeH1": 41900,
+          "metrics": { "ageHours": 5.2, "accel15m": 3.1, "buyerAccel5m": 2.4, "buyRatio5m": 0.63 },
+          "safety": { "provider": "example-check", "holders": 412, "top10Pct": 23.4, "mintAuthority": null, "freezeAuthority": null },
+          "flags": ["liquidity under $100k"],
+          "why": ["volume 3.1x its hourly average"]
+        }
+      ],
+      "rejected": [{ "symbol": "EXCAT", "score": 77, "reasons": ["top-10 hold 93% (max 60%)", "contract source not verified"] }],
+      "book": {
+        "simulated": true,
+        "rules": { "stopPct": -40, "targetPct": 150, "maxHoldHours": 48, "costPctPerSide": 3, "version": 1, "since": 1786413983898, "note": "Prices were checked only when the watcher ran." },
+        "openCount": 1,
+        "closedCount": 170,
+        "significant": true,
+        "winRate": 17,
+        "medianReturnPct": -49.5,
+        "bestPct": 371.2,
+        "worstPct": -100,
+        "medianMfePct": 0,
+        "byRules": [
+          { "version": 2, "since": 1797870600000, "note": "Exits are read from five-minute candles.", "closedCount": 3, "winRate": 33, "medianReturnPct": -40.2 },
+          { "version": 1, "since": 1786413983898, "note": "Prices were checked only when the watcher ran.", "closedCount": 170, "winRate": 17, "medianReturnPct": -49.5 }
+        ],
+        "excluded": [{ "symbol": "UNREAL", "netPct": 6581.4, "why": "Its own pool never traded at the price it was recorded as sold at." }],
+        "open": [{ "symbol": "EXDOG", "band": "high", "unrealisedPct": 12.4, "ageHours": 3.1 }],
+        "recent": [{ "symbol": "EXCOIN", "band": "medium", "netPct": -69.5, "mfePct": 59.9, "reason": "time" }, { "symbol": "LONGNAMECOIN", "band": "high", "netPct": 0.1, "mfePct": 8.1, "reason": "unpriceable" }]
+      }
+    }
+  },
+  "/api/quote/EXMP": {
+    "symbol": "EXMP",
+    "name": "Example Corporation",
+    "price": 128.4,
+    "changePct": 8.29,
+    "volume": 4182300,
+    "rsi": 61.4,
+    "spark": [119.41, 123.52, 120.15, 121.62, 127.44, 125.61, 124.37, 130.4],
+    "opportunity": { "score": 74, "tone": "warm", "signals": [{ "label": "Strong uptrend", "tone": "good" }, { "label": "Overbought", "tone": "warn" }] },
+    "conviction": { "rating": 4, "label": "Favorable", "score": 71, "confidence": "Medium", "analystIncluded": true, "sub": { "trend": 82, "momentum": 64, "quality": 70, "value": 41, "risk": 58, "analyst": 77 } },
+    "entry": {
+      "verdict": "WAIT_BREAKOUT",
+      "action": "Wait · breakout",
+      "headline": "Coiled below resistance",
+      "zone": "Buy on a daily close above $138.20",
+      "reason": "Trading 7% below resistance at its recent high $138.20.",
+      "detail": "A daily close above $138.20 on strong volume confirms the breakout.",
+      "timing": "Event-driven: the trigger is the breakout, whenever it comes.",
+      "event": { "warning": "Reports earnings in 3 days. Results can gap the price." },
+      "levels": { "buyZone": [121.5, 126.25], "addZone": [118.4, 122.9], "breakoutTrigger": 138.2, "confirmAbove": 131.5, "invalidation": 112.75, "support": 117.6 }
+    },
+    "earnings": { "date": "2026-12-26", "daysAway": 3 }
+  },
+  "/api/history/EXMP": { "points": [{ "c": 118 }, { "c": 122.28 }, { "c": 119.17 }, { "c": 120.83 }, { "c": 126.8 }, { "c": 125.21 }, { "c": 124.2 }, { "c": 130.38 }] },
+  "/api/analysis/EXMP": {
+    "symbol": "EXMP",
+    "name": "Example Corporation",
+    "tradingViewSymbol": "NASDAQ:EXMP",
+    "quote": {
+      "price": 128.4,
+      "changePct": 8.29,
+      "unit": null,
+      "exchange": "NASDAQ",
+      "marketCap": "12.4B",
+      "fiftyTwoWeekLow": 71.3,
+      "fiftyTwoWeekHigh": 138.2,
+      "spark": [118, 122.28, 119.17, 120.83, 126.8, 125.21, 124.2, 130.38],
+      "opportunity": { "score": 74, "tone": "warm" }
+    },
+    "technicals": { "rsi": 61.4, "sma50": 119.3, "sma200": 104.8, "ret6m": 21.9 },
+    "fundamentals": { "fpe": 24.1, "epsGrowth": 18.2, "revGrowth": 9.4, "roe": 22 },
+    "cagr": { "y1": { "value": 31.2 }, "y5": { "value": 14.8 }, "y10": { "value": 12.1, "sinceInception": true } },
+    "conviction": { "rating": 4, "label": "Favorable", "score": 71, "confidence": "Medium", "analystIncluded": true, "sub": { "trend": 82, "momentum": 64, "quality": 70, "value": 41, "risk": 58, "analyst": 77 } },
+    "entry": {
+      "verdict": "WAIT_BREAKOUT",
+      "action": "Wait · breakout",
+      "headline": "Coiled below resistance",
+      "zone": "Buy on a daily close above $138.20",
+      "reason": "Trading 7% below resistance at its recent high $138.20.",
+      "detail": "A daily close above $138.20 on strong volume confirms the breakout.",
+      "timing": "Event-driven: the trigger is the breakout, whenever it comes.",
+      "event": { "warning": "Reports earnings in 3 days. Results can gap the price." },
+      "levels": { "buyZone": [121.5, 126.25], "addZone": [118.4, 122.9], "breakoutTrigger": 138.2, "confirmAbove": 131.5, "invalidation": 112.75, "support": 117.6 }
+    },
+    "earnings": { "date": "2026-12-26", "daysAway": 3 },
+    "analyst": { "consensus": "Moderate Buy", "total": 31, "upsidePct": 9.3, "reco": { "strongBuy": 9, "buy": 11, "hold": 8, "sell": 2, "strongSell": 1 }, "target": { "mean": 140.3, "low": 98, "high": 175 } },
+    "outlook": {
+      "1W": { "label": "1 Week", "bias": -10, "verdict": "Neutral", "tone": "warn", "confidence": "Low", "rationale": "Example reasoning for 1 week.", "signals": [{ "label": "Above 20-day avg", "tone": "good" }] },
+      "1M": { "label": "1 Month", "bias": 2, "verdict": "Lean Bullish", "tone": "good", "confidence": "Low", "rationale": "Example reasoning for 1 month.", "signals": [{ "label": "Above 20-day avg", "tone": "good" }] },
+      "1Y": { "label": "1 Year", "bias": 14, "verdict": "Lean Bullish", "tone": "good", "confidence": "Low", "rationale": "Example reasoning for 1 year.", "signals": [{ "label": "Above 20-day avg", "tone": "good" }] },
+      "5Y": { "label": "5 Year", "bias": 26, "verdict": "Lean Bullish", "tone": "good", "confidence": "Low", "rationale": "Example reasoning for 5 year.", "signals": [{ "label": "Above 20-day avg", "tone": "good" }] },
+      "10Y": { "label": "10 Year", "bias": 38, "verdict": "Lean Bullish", "tone": "good", "confidence": "Low", "rationale": "Example reasoning for 10 year.", "signals": [{ "label": "Above 20-day avg", "tone": "good" }] }
+    },
+    "profile": { "extract": "Example Corporation makes examples.", "url": "https://encyclopedia.example/wiki/Example_Corporation" },
+    "catalysts": { "eventRisk": { "flag": true, "label": "Earnings within a week", "tone": "warn" }, "sentiment": { "label": "Mixed", "tone": "warn", "pos": 2, "neg": 1 }, "themes": [{ "label": "Fed / Rates" }] },
+    "news": [{ "title": "Example Corporation ships an example", "link": "https://news.example/articles/5", "source": "Example Wire", "type": "Product", "sentiment": "pos", "published": 1798029000000 }]
+  },
+  "/api/backtest": {
+    "days": 300,
+    "from": 1760459400000,
+    "to": 1797957000000,
+    "universe": 30,
+    "risk": "low",
+    "startingCash": 100000,
+    "metrics": { "totalReturnPct": 3.6, "trades": 45, "winRate": 0.24, "avgWinPct": 20.1, "avgLossPct": -6.3, "profitFactor": 1.02, "maxDrawdown": 0.173 },
+    "benchmark": { "returnPct": 10.2 },
+    "vsBenchmarkPct": -6.6,
+    "warning": null,
+    "samples": { "count": 12, "size": 30, "pool": 90, "seed": 20261223, "beat": 4, "medianReturnPct": 3.6, "medianVsSpyPct": -6.6, "minVsSpyPct": -27.6, "maxVsSpyPct": 46.3 },
+    "equityHistory": [
+      { "t": 1760459400000, "equity": 100000 },
+      { "t": 1763569800000, "equity": 104242 },
+      { "t": 1766680200000, "equity": 101940 },
+      { "t": 1769790600000, "equity": 97414 },
+      { "t": 1772901000000, "equity": 98675 },
+      { "t": 1776011400000, "equity": 104128 },
+      { "t": 1779121800000, "equity": 105218 },
+      { "t": 1782232200000, "equity": 100634 },
+      { "t": 1785342600000, "equity": 98483 },
+      { "t": 1788453000000, "equity": 102834 },
+      { "t": 1791563400000, "equity": 106962 },
+      { "t": 1794673800000, "equity": 104512 },
+      { "t": 1797784200000, "equity": 100050 }
+    ]
+  }
+}

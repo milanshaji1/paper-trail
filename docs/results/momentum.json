@@ -1,0 +1,205 @@
+{
+  "about": "The momentum book's rule: every four weeks, hold equal amounts of the 15 stocks that rose most over twelve months, not counting the last month.",
+  "repeatWith": "npm run backtest:momentum",
+  "dateRun": "2026-12-26",
+  "seed": 2026,
+  "period": {
+    "from": "2018-01-26",
+    "to": "2026-12-18",
+    "years": 8.89
+  },
+  "notes": [ "The stocks are today's members of the S&P 500, MidCap 400 and SmallCap 600. Nobody could have known this list at the start, so the first two tests use hindsight. Many of these stocks joined an index after they had soared, and a rule that buys what has soared gains most from knowing them early. Companies that failed or were dropped are missing.", "Wikipedia gives the day each stock joined the S&P 500, so the third test counts a stock only from that day. The gap between the second and the third test shows how much of the result was hindsight. The third is still too kind, because companies that were dropped are missing from it too.", "Prices are weekly closes, so a fall within a week is not seen.", "Dividends are left out for the stocks and for SPY. Shares from a spin-off are left out too.", "Every trade costs 0.1%. Nothing is added for the gap between buying and selling prices, or for tax.", "Prices come from CNBC. Stocks without prices, and histories that join two companies or two price scales, are listed under leftOut. Smaller faults may remain." ],
+  "how": "The rule runs on each whole list four times, because its four-week cycle can start in any of four weeks. Then the list is dealt at random into groups of about 125, again and again, and the rule runs on each group alone. Each new deal starts in another week.",
+  "spy": {
+    "cagrPct": 11.02,
+    "returnPct": 153.31,
+    "maxDrawdownPct": 32.23
+  },
+  "tests": [
+    {
+      "about": "All of today's members of the three indexes",
+      "stocks": 1483,
+      "holdThemAll": {
+        "cagrPct": 10.64,
+        "returnPct": 145.82,
+        "stocks": 1293,
+        "maxDrawdownPct": 38.57
+      },
+      "wholeList": {
+        "beatSpy": 4,
+        "cagrPct": {
+          "median": 49.41,
+          "min": 43.07,
+          "max": 60.17,
+          "all": [ 60.17, 44.66, 43.07, 54.16 ]
+        },
+        "maxDrawdownPct": {
+          "median": 54.72,
+          "min": 50.27,
+          "max": 56.58,
+          "all": [ 53.71, 55.73, 56.58, 50.27 ]
+        },
+        "winRatePct": {
+          "median": 53.87,
+          "min": 52.42,
+          "max": 55.87,
+          "all": [ 55.87, 52.42, 54.35, 53.39 ]
+        }
+      },
+      "groups": {
+        "count": 96,
+        "beatSpy": 90,
+        "cagrPct": {
+          "median": 18.35,
+          "min": 8.45,
+          "max": 29.56,
+          "all": [ 16.1, 15.06, 15.78, 8.45, 14.83, 15.14, 24.05, 28.48, 18.99, 21.39, 14.48, 20.82, 22.08, 27.78, 21.45, 18.37, 19.48, 16.44, 16.36, 18.63, 29.05, 17.47, 9.77, 19.21, 15.33, 23.29, 19.16, 18.46, 17.79, 20.51, 15.38, 12.16, 20.05, 14.81, 19.25, 18.28, 21.25, 17.72, 16.09, 10.34, 18.74, 14.36, 22.14, 13.6, 18.28, 14.19, 25.67, 14.4, 16.02, 15.2, 19.38, 16.7, 17.82, 17.72, 18.36, 20.52, 10.1, 16.71, 19.77, 14.32, 18.34, 9.13, 17.49, 29.56, 18.89, 18.46, 19.1, 18.52, 28.65, 15.08, 16.92, 19.7, 20.67, 15.79, 19.86, 18.74, 16.91, 19.67, 14.32, 23.76, 18.6, 20.58, 15.3, 18.92, 20.35, 21.98, 13.96, 24.62, 20.68, 10.93, 16.02, 14.48, 20.59, 11.92, 26.72, 11.15 ]
+        },
+        "maxDrawdownPct": {
+          "median": 41.02,
+          "min": 33.58,
+          "max": 51.81,
+          "all": [ 41.29, 41.88, 37.33, 39.68, 44.64, 36.19, 38.33, 38.97, 40.03, 43.7, 42.66, 40.17, 37.14, 49.21, 39.56, 39.85, 42.88, 38.45, 47.9, 37.48, 41.1, 38.25, 40.85, 35.14, 41.63, 40.1, 39.48, 37.74, 44.14, 47.24, 37.07, 44.19, 41.24, 42.26, 40.52, 43.59, 46.08, 42.52, 43.92, 40.75, 45.71, 41.84, 34.84, 41.33, 40.4, 44.71, 41.84, 43.53, 43.06, 42.26, 45.74, 39.09, 40.1, 43.58, 45.02, 38.23, 40.99, 36.2, 40.33, 36.42, 36.9, 38.76, 43.73, 38.25, 42.36, 38.34, 38.69, 41.04, 40.98, 39, 48.31, 39.98, 40.97, 33.58, 34.96, 47, 45.39, 44.86, 43.15, 43.37, 42.02, 40.61, 45.82, 37.88, 40.69, 42.96, 34.61, 41.89, 39.63, 45.14, 33.98, 44.12, 42.78, 36.42, 41.47, 51.81 ]
+        },
+        "winRatePct": {
+          "median": 50.97,
+          "min": 44.31,
+          "max": 55.18,
+          "all": [ 48.56, 46.37, 51.04, 49.34, 52.7, 48.36, 51.67, 53.15, 47.02, 47.42, 50.35, 53.2, 51.88, 53.38, 49.88, 51.91, 54.95, 48.94, 53.46, 52.06, 51.36, 53.37, 46.81, 48.47, 53.33, 51.21, 48.53, 53.17, 50.48, 51.8, 49.53, 49.3, 52.53, 51.34, 54.21, 51.76, 51.9, 50.57, 50.34, 47.37, 48.08, 52.08, 46.63, 49.04, 50.71, 49.18, 55.18, 48.18, 47.82, 50, 53.28, 51.92, 51.01, 48.01, 51.34, 51.2, 46.85, 51.03, 48.7, 48.59, 52.62, 49.42, 48.64, 51.69, 51.78, 50.93, 47.37, 49.75, 50.62, 54.5, 47.17, 53.73, 48.38, 52.58, 53.62, 54.42, 53.83, 52.53, 50.24, 49.39, 50.87, 50.53, 53.59, 53.23, 51.7, 52.57, 51.41, 47.65, 48.58, 44.31, 48.99, 45.48, 52.75, 51.24, 51.68, 46.85 ]
+        },
+        "beatHoldingTheGroup": 96,
+        "holdingTheGroupCagrPct": {
+          "median": 10.55,
+          "min": 7.46,
+          "max": 14.56,
+          "all": [ 9.94, 8.16, 11.81, 8.29, 11.67, 10.4, 13.15, 13.21, 7.55, 13.49, 9.58, 8.66, 11.98, 10.11, 11.41, 9.61, 9.7, 10.19, 9.9, 11.42, 11.61, 11.72, 8.66, 11.01, 10.56, 12.26, 10.83, 11.15, 9.45, 13.43, 11.22, 9.61, 10.88, 8.12, 10.47, 9.11, 11.64, 8, 11.29, 10.04, 10.85, 10.1, 9.75, 9.26, 11.15, 8.27, 13.26, 12.94, 9.55, 8.11, 11.71, 10.96, 9.45, 12.58, 11.94, 8.69, 9.55, 9.84, 14.56, 9.53, 9.21, 8.01, 10.25, 10.53, 11.7, 11.25, 9.33, 11.35, 10.58, 10.81, 12.05, 11.98, 11.65, 9.59, 10.18, 12.61, 11.9, 7.46, 9.71, 11.14, 11.7, 9.13, 9.7, 12.16, 10.37, 11.3, 8.45, 13.68, 10.4, 8.69, 11.35, 9.64, 10.96, 8.83, 12.24, 10.64 ]
+        }
+      }
+    },
+    {
+      "about": "Today's S&P 500",
+      "stocks": 501,
+      "holdThemAll": {
+        "cagrPct": 12.93,
+        "returnPct": 194.79,
+        "stocks": 466,
+        "maxDrawdownPct": 34.67
+      },
+      "wholeList": {
+        "beatSpy": 4,
+        "cagrPct": {
+          "median": 39.57,
+          "min": 38.47,
+          "max": 40.92,
+          "all": [ 38.47, 39.73, 39.4, 40.92 ]
+        },
+        "maxDrawdownPct": {
+          "median": 48.69,
+          "min": 45.09,
+          "max": 49.84,
+          "all": [ 49.83, 49.84, 47.55, 45.09 ]
+        },
+        "winRatePct": {
+          "median": 56.43,
+          "min": 54.46,
+          "max": 59.21,
+          "all": [ 57.08, 54.46, 55.78, 59.21 ]
+        }
+      },
+      "groups": {
+        "count": 96,
+        "beatSpy": 96,
+        "cagrPct": {
+          "median": 23.16,
+          "min": 13.88,
+          "max": 33.32,
+          "all": [ 20.91, 15.62, 25.05, 24.17, 17.88, 26.9, 23.83, 26.85, 26.42, 13.88, 28.95, 23.87, 19.57, 27.09, 23.88, 14.43, 19.93, 23.2, 27.92, 16.97, 33.32, 24.4, 19.03, 21.74, 25.33, 25.57, 23.97, 18.72, 16.8, 24, 19.88, 23.12, 18.46, 22.61, 19.81, 23.93, 25.33, 23.28, 26.89, 26.94, 18.22, 20.66, 30.55, 25.07, 24.24, 20, 15.83, 23.24, 23.5, 22.33, 20.95, 20.8, 28.17, 26.81, 21.55, 22.06, 23, 22.41, 24.14, 25.52, 18.32, 19.39, 25.47, 22.97, 26.26, 25.59, 18.94, 17.84, 30.44, 27.05, 17.22, 23.13, 30.42, 23.33, 23.18, 18.53, 25.66, 22.7, 23.48, 15.57, 19.53, 19.94, 21.41, 28.55, 27.34, 21.71, 21.84, 26.09, 28.43, 24.88, 19.96, 21.58, 19.62, 20.28, 26.39, 19.27 ]
+        },
+        "maxDrawdownPct": {
+          "median": 37.05,
+          "min": 31.12,
+          "max": 41.92,
+          "all": [ 36.31, 37.03, 37.48, 37.14, 37.86, 35.33, 36.62, 37.36, 36.8, 39.8, 36.91, 35.84, 35.41, 39.22, 40.91, 32.66, 37.49, 35.49, 39.45, 36.54, 37.58, 34.66, 37.23, 36.61, 38.22, 35.64, 38.94, 35.29, 38.11, 38.39, 37.94, 34.64, 35.74, 37.29, 41.22, 37.15, 36.74, 36.29, 35.8, 34.9, 39.36, 38.76, 34.15, 38.41, 33.82, 39.24, 37.47, 37.78, 35.23, 40.9, 38.37, 33.89, 35.13, 31.67, 39.23, 37.06, 34.68, 35.78, 38.52, 38.96, 33.4, 38.23, 35.96, 39.86, 39.06, 39.64, 35.59, 33.65, 34.08, 36.16, 37.98, 38.7, 35.83, 37.04, 38.32, 35.22, 38.03, 38.28, 37.33, 35.02, 31.12, 41.92, 37.98, 34.43, 35.71, 35.72, 37.68, 36.96, 36.94, 37.17, 37.82, 34.95, 40.35, 34.44, 34.01, 39.39 ]
+        },
+        "winRatePct": {
+          "median": 54.08,
+          "min": 50.22,
+          "max": 60.45,
+          "all": [ 54.42, 52.77, 51.34, 54.82, 52.48, 56.05, 57.37, 54.61, 55.91, 55.02, 56.47, 52.83, 54.29, 50.86, 52.63, 50.8, 50.22, 53.24, 56.36, 51.52, 53.47, 55.14, 53.68, 54.3, 52.73, 58, 52.55, 55.03, 55, 51.12, 53.3, 53.95, 53.97, 53.33, 51.24, 51.3, 54.05, 55.84, 56.98, 60.45, 56.25, 53.63, 54.21, 57.96, 54.11, 50.24, 51.66, 53.13, 56.31, 52.81, 51.58, 55.66, 59.74, 50.76, 54.38, 54.17, 57.46, 53.11, 57.4, 55.42, 54.26, 52.27, 53.25, 52.04, 54.46, 55.04, 54.52, 51.26, 57.88, 53.42, 53.43, 57.04, 53.05, 57.7, 56.25, 52.1, 53.6, 56.83, 51.54, 52.53, 53.64, 53.9, 54.59, 51.41, 54.78, 53.94, 55.66, 57.11, 53.73, 56.67, 54.36, 56.78, 55.12, 56.36, 53.68, 53.92 ]
+        },
+        "beatHoldingTheGroup": 95,
+        "holdingTheGroupCagrPct": {
+          "median": 12.93,
+          "min": 10.44,
+          "max": 15.87,
+          "all": [ 13.83, 10.97, 13.41, 13.34, 14.59, 13.23, 11.35, 12.27, 13.03, 14.5, 12.44, 11.6, 13.32, 12.92, 13.06, 12.41, 13.7, 10.58, 14.31, 12.73, 13.97, 12.94, 11.8, 12.89, 11.8, 13.29, 14.49, 11.94, 11.17, 12.56, 13.31, 14.49, 13.53, 13.36, 12.82, 11.97, 13.87, 12.38, 11.41, 13.82, 11.23, 11.84, 13.25, 15.15, 12.93, 14.53, 13.1, 10.82, 13.68, 12.24, 12.44, 13.28, 11.48, 13.21, 15.3, 11.34, 11.75, 13.69, 11.94, 14.17, 14.11, 11.49, 12.98, 12.99, 15.87, 12.72, 11.07, 11.41, 12.85, 14.96, 11.88, 11.8, 11.61, 13.25, 13.15, 13.57, 13.43, 12.82, 13.38, 12.01, 12.81, 13.92, 11.34, 13.56, 12.21, 15.51, 11.94, 11.73, 12.41, 13.71, 10.44, 14.79, 13.68, 12.81, 11.81, 13.35 ]
+        }
+      }
+    },
+    {
+      "about": "Today's S&P 500, each stock only from the day it joined",
+      "stocks": 501,
+      "holdThemAll": {
+        "cagrPct": 10.6,
+        "returnPct": 145,
+        "stocks": 366,
+        "maxDrawdownPct": 34.77
+      },
+      "wholeList": {
+        "beatSpy": 4,
+        "cagrPct": {
+          "median": 15.14,
+          "min": 13.76,
+          "max": 15.91,
+          "all": [ 13.76, 15.91, 15.75, 14.53 ]
+        },
+        "maxDrawdownPct": {
+          "median": 48.96,
+          "min": 46.99,
+          "max": 50.45,
+          "all": [ 50.45, 48.53, 49.38, 46.99 ]
+        },
+        "winRatePct": {
+          "median": 54.6,
+          "min": 52.05,
+          "max": 56.59,
+          "all": [ 54.31, 54.88, 56.59, 52.05 ]
+        }
+      },
+      "groups": {
+        "count": 96,
+        "beatSpy": 58,
+        "cagrPct": {
+          "median": 11.53,
+          "min": 6.26,
+          "max": 17.7,
+          "all": [ 12.38, 6.78, 12.07, 11.46, 7.03, 17.7, 13.01, 11.26, 14.48, 9.48, 10.3, 10.55, 13.37, 14.28, 7.38, 8.58, 9.53, 6.61, 14.95, 11.96, 13.41, 15.87, 11.35, 9.18, 13.11, 11.84, 11.69, 11.8, 9.83, 10.12, 10.15, 16.29, 10.91, 12.47, 8.89, 10.36, 10.04, 15.93, 10.79, 14.47, 12.17, 13.31, 7.45, 13.03, 12.32, 10.82, 8.77, 13.81, 11.16, 13.01, 9.55, 9.74, 11.5, 14.95, 11.87, 11.83, 11.12, 8.33, 13.12, 11.18, 8.81, 10.81, 15.21, 9.75, 11.56, 12.93, 14.08, 6.5, 9.97, 13.8, 12.96, 12.88, 10.11, 15.4, 8.26, 13.5, 11.95, 12.54, 11.86, 8.67, 12.36, 11.08, 9.97, 11.31, 9.8, 13.14, 9.47, 13.76, 6.26, 12.96, 11.27, 13.44, 10.07, 15.6, 12.57, 7.14 ]
+        },
+        "maxDrawdownPct": {
+          "median": 35.21,
+          "min": 29.66,
+          "max": 43.79,
+          "all": [ 33.36, 37.79, 33.89, 33.52, 32.96, 35.91, 36.92, 32.65, 32.47, 40.83, 34.98, 36.55, 33.07, 38.27, 37.99, 32.35, 34.9, 35.07, 37.24, 33.7, 36.82, 33.59, 32.55, 36.87, 37.83, 34.15, 37.03, 32.88, 35.4, 36.72, 33.51, 33.62, 33.35, 37.29, 34.69, 34.75, 35.3, 33.41, 35.32, 36.46, 38.87, 41.09, 32.46, 38.5, 34.13, 33.6, 34.23, 37.16, 32.35, 38.58, 36.03, 34.77, 35.18, 29.66, 36.38, 38.29, 35.24, 34.05, 36.23, 40.42, 36.23, 39.21, 34.28, 33.85, 34.96, 36.61, 34.46, 35.15, 31.11, 35.42, 34.25, 39.06, 34.41, 38.72, 36.2, 34.06, 37.82, 33.57, 35.99, 34.01, 31.96, 43.79, 34.61, 36.48, 35.81, 35.89, 33.89, 36.52, 36.97, 35.64, 38.91, 34.65, 35.74, 32.45, 34.71, 36.69 ]
+        },
+        "winRatePct": {
+          "median": 51.99,
+          "min": 47.58,
+          "max": 55.83,
+          "all": [ 49.22, 50.89, 54.19, 52.61, 47.79, 52.88, 54.72, 54.03, 53.94, 50.56, 53.48, 48.1, 53.3, 53.24, 47.58, 48.31, 51.81, 51.88, 54.15, 52.85, 54.88, 51.06, 50.57, 51.79, 49.76, 54.48, 51.99, 53.86, 52.44, 49.31, 50.68, 50.35, 53.74, 51.05, 50, 52.37, 52.79, 53.94, 49.41, 54.94, 53.61, 51.98, 53.16, 54.61, 51.87, 50.7, 51.27, 50.23, 51.89, 53.83, 50.77, 53.21, 55.83, 49.77, 50.91, 51.29, 54.77, 47.8, 54.7, 52.03, 50.54, 49.17, 52.96, 50.57, 53.27, 53.11, 52.61, 49.46, 52.28, 51.87, 53, 53.36, 51.15, 54.75, 51.12, 55.19, 49, 54.57, 48.9, 54.13, 52.42, 53.48, 51.56, 48.54, 50.35, 53.19, 51.21, 50.48, 49.04, 51.97, 52, 52.76, 52.61, 52.08, 50.22, 49.57 ]
+        },
+        "beatHoldingTheGroup": 65,
+        "holdingTheGroupCagrPct": {
+          "median": 10.36,
+          "min": 7.79,
+          "max": 13.76,
+          "all": [ 12.03, 9.2, 11.11, 9.87, 11.88, 12.1, 9.81, 8.36, 10.42, 12.93, 8.59, 10.22, 11.39, 10.61, 9.57, 10.69, 12.66, 8.19, 10.85, 10.29, 12.15, 11.75, 9.29, 8.61, 10.74, 9.94, 10.32, 11.38, 9.75, 7.79, 10.3, 13.62, 11.14, 11.55, 9.92, 9.71, 11.4, 10.6, 9.1, 11.12, 10.36, 8.88, 11.27, 11.83, 9.59, 13.25, 10.58, 8.56, 10.38, 8.57, 10.37, 12.77, 7.98, 11.7, 12.56, 9.66, 9.92, 10.27, 10.46, 11.76, 12.25, 8.74, 12.03, 8.56, 12.35, 9.28, 10.87, 9.51, 9.9, 12.39, 10.78, 9.23, 8.91, 13, 8.53, 11.73, 11.99, 10.34, 11.21, 8.86, 12.02, 12.4, 8.11, 9.23, 9.61, 13.43, 8.37, 10.21, 9.31, 9.61, 9.18, 13.76, 10.11, 11.85, 9.57, 10.76 ]
+        }
+      }
+    }
+  ],
+  "leftOut": {
+    "noPrices": [ "DV", "HLX", "HZO", "IRDM", "ITGR", "MKTX", "OGN" ],
+    "brokenHistory": [ "HON", "IESC", "IVT", "ROCK", "SAFE", "SKYD", "SNEX", "SUPN", "WFRD" ]
+  },
+  "stocks": [ "A", "AA", "AAL", "AAMI", "AAON", "AAP", "AAPL", "AAT", "ABBV", "ABCB", "ABG", "ABM", "ABNB", "ABT", "ACAD", "ACGL", "ACHC", "ACI", "ACIW", "ACLS", "ACM", "ACMR", "ACN", "ACT", "ADAM", "ADBE", "ADC", "ADEA", "ADI", "ADIG", "ADM", "ADMA", "ADNT", "ADP", "ADSK", "ADT", "ADUS", "AEE", "AEIS", "AEO", "AEP", "AESI", "AFG", "AFL", "AGCO", "AGNC", "AGNT", "AGO", "AGX", "AGYS", "AHCO", "AHR", "AIG", "AIN", "AIR", "AIT", "AIZ", "AJG", "AKAM", "AKR", "ALB", "ALG", "ALGM", "ALGN", "ALGT", "ALHC", "ALK", "ALKS", "ALL", "ALLE", "ALLY", "ALRM", "ALSN", "ALV", "AM", "AMAT", "AMCR", "AMD", "AME", "AMG", "AMGN", "AMH", "AMKR", "AMN", "AMP", "AMPH", "AMR", "AMRX", "AMSF", "AMT", "AMTM", "AMZN", "AN", "ANDE", "ANET", "ANF", "ANIP", "AON", "AORT", "AOS", "AOSL", "APA", "APAM", "APD", "APG", "APH", "APLE", "APO", "APOG", "APP", "APPF", "APTV", "AR", "ARCB", "ARES", "ARLO", "ARMK", "AROC", "ARR", "ARW", "ARWR", "ASB", "ASH", "ASO", "ASTE", "ASTH", "ATEN", "ATI", "ATMU", "ATO", "ATR", "AUB", "AVA", "AVAV", "AVGO", "AVNT", "AVPT", "AVT", "AVTR", "AVY", "AWI", "AWK", "AWR", "AX", "AXON", "AXP", "AXTA", "AYI", "AZO", "AZTA", "AZZ", "BA", "BAC", "BAH", "BALL", "BANC", "BANF", "BANR", "BAX", "BBT", "BBWI", "BBY", "BC", "BCC", "BCO", "BCPC", "BDC", "BDX", "BE", "BEN", "BF.B", "BFAM", "BFH", "BFS", "BG", "BGC", "BHE", "BHF", "BIIB", "BILL", "BIO", "BJ", "BJRI", "BKE", "BKNG", "BKR", "BKU", "BL", "BLK", "BLKB", "BMI", "BMRN", "BMY", "BNL", "BNY", "BOH", "BOOT", "BOX", "BR", "BRC", "BRK.B", "BRKR", "BRO", "BROS", "BRX", "BSX", "BSY", "BTSG", "BTU", "BURL", "BWA", "BWXT", "BX", "BXMT", "BXP", "BYD", "C", "CACC", "CACI", "CAG", "CAH", "CAKE", "CALM", "CALX", "CALY", "CAR", "CARG", "CARR", "CART", "CASH", "CASY", "CAT", "CATY", "CAVA", "CB", "CBOE", "CBRE", "CBRL", "CBSH", "CBT", "CBU", "CC", "CCI", "CCK", "CCL", "CCOI", "CCS", "CDE", "CDNS", "CDP", "CDW", "CE", "CEG", "CELH", "CENT", "CENTA", "CENX", "CERT", "CF", "CFFN", "CFG", "CFR", "CG", "CGNX", "CHCO", "CHD", "CHDN", "CHE", "CHEF", "CHH", "CHRD", "CHRW", "CHTR", "CHWY", "CHYM", "CI", "CIEN", "CINF", "CL", "CLF", "CLH", "CLSK", "CLX", "CMC", "CMCSA", "CME", "CMG", "CMI", "CMS", "CNC", "CNH", "CNK", "CNM", "CNMD", "CNO", "CNP", "CNR", "CNS", "CNX", "CNXC", "CNXN", "COCO", "COF", "COHR", "COHU", "COIN", "COKE", "COLB", "COLL", "COLM", "CON", "COO", "COP", "COR", "CORT", "COST", "COTY", "CPAY", "CPB", "CPF", "CPK", "CPRT", "CPT", "CR", "CRBG", "CRC", "CRGY", "CRH", "CRI", "CRK", "CRL", "CRM", "CROX", "CRS", "CRSR", "CRUS", "CRVL", "CRWD", "CSCO", "CSGP", "CSL", "CSR", "CSW", "CSX", "CTAS", "CTRE", "CTS", "CTSH", "CTVA", "CUBE", "CUBI", "CURB", "CUZ", "CVBF", "CVCO", "CVI", "CVLT", "CVNA", "CVS", "CVSA", "CVX", "CW", "CWEN", "CWK", "CWST", "CWT", "CXM", "CXT", "CXW", "CYTK", "CZR", "D", "DAL", "DAN", "DAR", "DASH", "DAVE", "DBD", "DBX", "DCH", "DCI", "DCOM", "DD", "DDOG", "DE", "DEA", "DECK", "DEI", "DELL", "DFH", "DFIN", "DG", "DGII", "DGX", "DHI", "DHR", "DINO", "DIOD", "DIS", "DKS", "DLB", "DLR", "DLTR", "DLX", "DMC", "DNOW", "DOC", "DOCN", "DOCS", "DOCU", "DORM", "DOV", "DOW", "DPZ", "DRH", "DRI", "DT", "DTE", "DTM", "DUK", "DUOL", "DVA", "DVN", "DXC", "DXCM", "DXPE", "DY", "EAT", "EBAY", "EBC", "ECG", "ECHO", "ECL", "ECPG", "ED", "EEFT", "EFC", "EFOR", "EFX", "EG", "EGBN", "EGP", "EHC", "EIG", "EIX", "EL", "ELAN", "ELF", "ELS", "ELV", "EME", "EMN", "EMR", "ENOV", "ENPH", "ENR", "ENS", "ENSG", "ENTG", "ENVA", "EOG", "EPAC", "EPAM", "EPC", "EPR", "EPRT", "EQH", "EQIX", "EQT", "ERIE", "ES", "ESAB", "ESE", "ESI", "ESNT", "ESS", "ETN", "ETR", "ETSY", "EVR", "EVRG", "EVTC", "EW", "EWBC", "EXC", "EXE", "EXEL", "EXLS", "EXP", "EXPD", "EXPE", "EXPO", "EXR", "EXTR", "EYE", "EZPW", "F", "FA", "FAF", "FANG", "FAST", "FBIN", "FBK", "FBNC", "FBP", "FBRT", "FCF", "FCFS", "FCN", "FCPT", "FCX", "FDS", "FDX", "FDXF", "FE", "FELE", "FERG", "FFBC", "FFIN", "FFIV", "FG", "FHB", "FHI", "FHN", "FIBK", "FICO", "FIS", "FISV", "FITB", "FIVE", "FIVN", "FIX", "FIZZ", "FLEX", "FLG", "FLO", "FLR", "FLS", "FMC", "FN", "FNB", "FND", "FNF", "FORM", "FOUR", "FOX", "FOXA", "FOXF", "FR", "FRPT", "FRSH", "FRT", "FSLR", "FSS", "FTDR", "FTI", "FTNT", "FTRE", "FTV", "FUL", "FULT", "FUN", "G", "GAP", "GATX", "GBCI", "GBX", "GD", "GDDY", "GE", "GEF", "GEHC", "GEN", "GEO", "GEV", "GFF", "GGG", "GHC", "GIII", "GILD", "GIS", "GKOS", "GL", "GLPI", "GLW", "GM", "GME", "GMED", "GNL", "GNRC", "GNTX", "GNW", "GO", "GOLF", "GOOG", "GOOGL", "GPC", "GPI", "GPK", "GPN", "GPOR", "GRBK", "GRMN", "GS", "GSHD", "GT", "GTES", "GTM", "GTY", "GVA", "GWRE", "GWW", "GXO", "H", "HAE", "HAFC", "HAL", "HALO", "HAS", "HASI", "HAYW", "HBAN", "HCA", "HCC", "HCI", "HCSG", "HD", "HE", "HFWA", "HGV", "HHH", "HIG", "HII", "HIMS", "HIW", "HL", "HLI", "HLIT", "HLNE", "HLT", "HMN", "HNI", "HOG", "HOMB", "HONA", "HOOD", "HOPE", "HP", "HPE", "HPQ", "HQY", "HR", "HRB", "HRL", "HRMY", "HSIC", "HST", "HSTM", "HSY", "HTH", "HTLD", "HTO", "HUBB", "HUBG", "HUBS", "HUM", "HURN", "HWC", "HWKN", "HWM", "HXL", "HZN", "IART", "IBKR", "IBM", "IBOC", "IBP", "ICE", "ICHR", "ICUI", "IDA", "IDCC", "IDXX", "IEX", "IFF", "IIPR", "ILMN", "INCY", "INDB", "INGM", "INGR", "INSP", "INSW", "INTC", "INTU", "INVA", "INVH", "INVX", "IOSP", "IP", "IPAR", "IPGP", "IQV", "IR", "IRM", "IRT", "ISRG", "IT", "ITRI", "ITT", "ITW", "IVZ", "J", "JAZZ", "JBGS", "JBHT", "JBL", "JBLU", "JBSS", "JBTM", "JCI", "JEF", "JHX", "JJSF", "JKHY", "JLL", "JNJ", "JOE", "JPM", "JXN", "KAI", "KALU", "KBH", "KBR", "KD", "KDP", "KEX", "KEY", "KEYS", "KFY", "KGS", "KHC", "KIM", "KKR", "KLAC", "KLIC", "KMB", "KMI", "KMPR", "KMT", "KMX", "KN", "KNF", "KNSL", "KNTK", "KNX", "KO", "KOP", "KR", "KRC", "KRG", "KRMN", "KRYS", "KSS", "KTB", "KTOS", "KWR", "L", "LAD", "LAMR", "LAUR", "LAZ", "LBRT", "LCII", "LDOS", "LEA", "LECO", "LEN", "LEU", "LFST", "LFUS", "LGIH", "LGND", "LH", "LHX", "LIF", "LII", "LIN", "LITE", "LIVN", "LKFN", "LKQ", "LLY", "LMAT", "LMT", "LNC", "LNG", "LNN", "LNT", "LNTH", "LOAR", "LOPE", "LOW", "LPG", "LPX", "LQDA", "LQDT", "LRCX", "LRN", "LSCC", "LSTR", "LTC", "LTH", "LULU", "LUMN", "LUV", "LVS", "LW", "LYB", "LYFT", "LYV", "LZ", "LZB", "M", "MA", "MAA", "MAC", "MAN", "MANH", "MAR", "MARA", "MAS", "MAT", "MATW", "MATX", "MBC", "MBGL", "MBIN", "MC", "MCD", "MCHP", "MCK", "MCO", "MCRI", "MCY", "MD", "MDLZ", "MDT", "MDU", "MEDP", "MET", "META", "MFP", "MGEE", "MGM", "MGRC", "MGY", "MHK", "MHO", "MIDD", "MIR", "MKC", "MKSI", "MLI", "MLKN", "MLM", "MMI", "MMM", "MMS", "MMSI", "MNST", "MO", "MOG.A", "MOH", "MORN", "MP", "MPC", "MPT", "MPWR", "MRCY", "MRK", "MRNA", "MRP", "MRSH", "MRTN", "MRVL", "MS", "MSA", "MSCI", "MSEX", "MSFT", "MSGK", "MSGR", "MSI", "MSM", "MTB", "MTCH", "MTD", "MTDR", "MTG", "MTH", "MTN", "MTRN", "MTSI", "MTUS", "MTX", "MTZ", "MU", "MUR", "MUSA", "MWA", "MXL", "MYRG", "MZTI", "NABL", "NATL", "NAVI", "NBHC", "NBIX", "NBTB", "NCLH", "NDAQ", "NDSN", "NE", "NEE", "NEM", "NEO", "NEOG", "NEU", "NFG", "NFLX", "NGVT", "NHC", "NHI", "NI", "NIC", "NJR", "NKE", "NLY", "NMIH", "NNN", "NOC", "NOG", "NOV", "NOVT", "NOW", "NPK", "NPO", "NRG", "NSC", "NSIT", "NSP", "NSSC", "NTAP", "NTCT", "NTNX", "NTRS", "NTST", "NUE", "NVDA", "NVR", "NVST", "NVT", "NWBI", "NWL", "NWN", "NWS", "NWSA", "NX", "NXPI", "NXRT", "NXST", "NXT", "NYT", "O", "OC", "ODFL", "OFG", "OGE", "OGS", "OHI", "OI", "OII", "OKE", "OKTA", "OLED", "OLLI", "OLN", "OMC", "OMCL", "ON", "ONB", "ONTO", "OPCH", "OPLN", "ORA", "ORCL", "ORI", "ORLY", "OSIS", "OSK", "OSW", "OTIS", "OTTR", "OUT", "OVV", "OXY", "OZK", "P", "PAG", "PAHC", "PANW", "PARR", "PATH", "PATK", "PAYC", "PAYO", "PAYX", "PB", "PBF", "PBH", "PBI", "PCAR", "PCG", "PCTY", "PDFS", "PEB", "PECO", "PEG", "PEGA", "PEN", "PENG", "PENN", "PEP", "PFBC", "PFE", "PFG", "PFGC", "PFS", "PG", "PGNY", "PGR", "PH", "PHIN", "PHM", "PI", "PII", "PINS", "PIPR", "PJT", "PK", "PKG", "PLAB", "PLD", "PLMR", "PLNT", "PLTR", "PLUS", "PLXS", "PM", "PMT", "PNC", "PNFP", "PNR", "PNW", "PODD", "POOL", "POR", "POST", "POWI", "POWL", "PPC", "PPG", "PPL", "PPLI", "PR", "PRDO", "PRG", "PRGO", "PRGS", "PRI", "PRIM", "PRKS", "PRLB", "PRSU", "PRU", "PRVA", "PSA", "PSMT", "PSN", "PSX", "PTC", "PTCT", "PTEN", "PTGX", "PTON", "PVH", "PWR", "PYPL", "PZZA", "Q", "QCOM", "QDEL", "QLYS", "QNST", "QTWO", "R", "RAL", "RBA", "RBC", "RCL", "RCUS", "RDDT", "RDN", "RDNT", "REG", "REGN", "RELY", "RES", "REX", "REXR", "REYN", "REZI", "RF", "RGA", "RGEN", "RGLD", "RH", "RHI", "RHP", "RIG", "RITM", "RJF", "RKT", "RL", "RLI", "RMBS", "RMD", "RNG", "RNR", "RNST", "ROAD", "ROG", "ROIV", "ROK", "ROL", "ROP", "ROST", "RPM", "RRC", "RRR", "RRX", "RS", "RSG", "RSI", "RTX", "RUN", "RUSHA", "RUSHB", "RVTY", "RXO", "RYAN", "RYN", "SABR", "SAFT", "SAH", "SAIA", "SAIC", "SANM", "SARO", "SBAC", "SBCF", "SBH", "SBRA", "SBSI", "SBUX", "SCHL", "SCHW", "SCI", "SCL", "SCSC", "SDGR", "SEDG", "SEI", "SEIC", "SEZL", "SF", "SFBS", "SFM", "SFNC", "SGI", "SHAK", "SHC", "SHEN", "SHO", "SHOO", "SHW", "SIG", "SIGI", "SIRI", "SITM", "SJM", "SKT", "SKY", "SKYW", "SLAB", "SLB", "SLG", "SLGN", "SLM", "SLVM", "SM", "SMCI", "SMG", "SMP", "SMPL", "SMTC", "SN", "SNA", "SNDK", "SNDR", "SNPS", "SNX", "SO", "SOLS", "SOLV", "SON", "SONO", "SPG", "SPGI", "SPHR", "SPNT", "SPSC", "SPXC", "SR", "SRE", "SRPT", "SSB", "SSD", "ST", "STAA", "STAG", "STBA", "STC", "STE", "STEP", "STLD", "STRA", "STRL", "STT", "STWD", "STX", "STZ", "SUI", "SW", "SWK", "SWKS", "SWX", "SXI", "SXT", "SYF", "SYK", "SYNA", "SYY", "T", "TALO", "TBBK", "TDC", "TDG", "TDS", "TDW", "TDY", "TEL", "TENB", "TER", "TEX", "TFC", "TFIN", "TFX", "TGT", "TGTX", "THC", "THG", "THO", "THRM", "TILE", "TJX", "TKO", "TKR", "TLN", "TMDX", "TMO", "TMUS", "TNC", "TNDM", "TNL", "TOL", "TOST", "TPC", "TPL", "TPR", "TR", "TREX", "TRGP", "TRIP", "TRMB", "TRMK", "TRN", "TRNO", "TROW", "TRST", "TRU", "TRUP", "TRV", "TSCO", "TSLA", "TSN", "TT", "TTC", "TTEK", "TTMI", "TTWO", "TWLO", "TXCP", "TXN", "TXNM", "TXRH", "TXT", "TYL", "UA", "UAA", "UAL", "UBER", "UBSI", "UCB", "UCTT", "UDR", "UE", "UFCS", "UFPI", "UFPT", "UGI", "UHS", "ULS", "ULTA", "UMBF", "UNF", "UNFI", "UNH", "UNIT", "UNM", "UNP", "UPBD", "UPS", "UPWK", "URBN", "URI", "USB", "USFD", "USLM", "USPH", "UTHR", "UTI", "UTL", "UVV", "V", "VAC", "VC", "VCEL", "VCTR", "VCYT", "VECO", "VEEV", "VFC", "VGNT", "VIAV", "VICI", "VICR", "VIR", "VIRT", "VLO", "VLTO", "VLY", "VMC", "VMI", "VMRK", "VNO", "VNOM", "VNT", "VOYA", "VRRM", "VRSK", "VRSN", "VRT", "VRTS", "VRTX", "VSAT", "VSEC", "VSH", "VSNT", "VST", "VSTS", "VSXY", "VTOL", "VTR", "VTRS", "VVV", "VVX", "VYLR", "VYX", "VZ", "WAB", "WABC", "WAFD", "WAL", "WAT", "WAY", "WCC", "WD", "WDAY", "WDC", "WDFC", "WEC", "WELL", "WEN", "WERN", "WEX", "WFC", "WGO", "WH", "WHD", "WINA", "WING", "WK", "WKC", "WLK", "WLY", "WM", "WMB", "WMG", "WMS", "WMT", "WOR", "WPC", "WRB", "WRBY", "WRLD", "WS", "WSBC", "WSC", "WSFS", "WSM", "WSO", "WST", "WT", "WTFC", "WTRG", "WTS", "WTW", "WU", "WWD", "WWW", "WY", "WYNN", "XEL", "XHR", "XNCR", "XOM", "XPEL", "XPO", "XRAY", "XYL", "XYZ", "YELP", "YETI", "YOU", "YUM", "ZBH", "ZBRA", "ZD", "ZION", "ZTS", "ZWS" ]
+}

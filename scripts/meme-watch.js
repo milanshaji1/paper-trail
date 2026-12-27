@@ -13,12 +13,13 @@
 // runs fine but silently never sends: GitHub Actions injects secrets as real
 // environment variables, so the gap only ever shows up locally.
 import "../lib/config.js";
-import { fetchCandidates, fetchBoosted, fetchBizChatter, fetchQuotes } from "../lib/meme/sources.js";
+import { fetchCandidates, fetchBoosted, fetchBizChatter } from "../lib/meme/sources.js";
 import * as book from "../lib/meme/book.js";
 import { scoreToken, BANDS } from "../lib/meme/momentum.js";
 import { checkAll, LIMITS, canVerify } from "../lib/meme/safety.js";
 import * as state from "../lib/meme/state.js";
 import * as notify from "../lib/meme/notify.js";
+import { markBook } from "../lib/meme/mark.js";
 
 const flags = new Set(process.argv.slice(2));
 const DRY = flags.has("--dry-run");
@@ -44,21 +45,10 @@ if (!tokens.length) {
 }
 
 // --- Paper book: mark open positions BEFORE opening new ones ---------------
-// Prices come free from the pools we already fetched; only positions that have
-// fallen out of new/trending need a lookup, and those are disproportionately
-// the ones going to zero, so they are exactly the ones worth paying for.
 s.book = s.book || book.emptyBook();
-const priceMap = new Map(tokens.filter((t) => t.priceUsd > 0).map((t) => [`${t.network}:${t.mint}`, t.priceUsd]));
-const stale = s.book.open.filter((p) => !priceMap.has(p.key));
-let unmarked = 0;
-if (stale.length) {
-  const q = await fetchQuotes(stale);
-  for (const [k, v] of q.prices) priceMap.set(k, v);
-  unmarked = q.unmarked;
-}
-const exits = book.markToMarket(s.book, priceMap);
+const { exits, unmarked } = await markBook(s.book);
 for (const e of exits) log(`  📕 closed ${e.pos.symbol} — ${e.reason}`);
-if (unmarked) log(`  ⚠ ${unmarked} open position(s) could not be priced this cycle`);
+if (unmarked) log(`  ⚠ ${unmarked} open position(s) could not be priced this run`);
 
 // --- Cheap pre-filter: don't spend a safety call on something unfundable ----
 const prefiltered = tokens.filter((t) => {
@@ -97,7 +87,7 @@ log(
   `safety: ${passed.length} passed · ${rejected.length} rejected` +
   // Never let candidates vanish silently — an unchecked token is not a safe
   // one, and if this number is routinely non-zero the budget is too small.
-  (unchecked.length ? ` · ${unchecked.length} UNCHECKED (budget ${SAFETY_BUDGET}, re-seen next cycle)` : "")
+  (unchecked.length ? ` · ${unchecked.length} UNCHECKED (budget ${SAFETY_BUDGET})` : "")
 );
 for (const c of unchecked) log(`  ? ${(c.token.symbol || "?").padEnd(12)} scored ${c.scored.score}, not verified this run`);
 for (const r of rejected) {

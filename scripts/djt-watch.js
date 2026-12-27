@@ -5,8 +5,8 @@
 //   node scripts/djt-watch.js --verbose   # show every post considered
 //   node scripts/djt-watch.js             # live
 //
-// Designed to be run from cron (GitHub Actions every 5 min). Exits non-zero
-// only on a total failure — a single dead source is logged, not fatal.
+// Designed to be run from a schedule, with hours between runs if need be. Exits
+// non-zero only on a total failure: a single dead source is logged, not fatal.
 
 // Load .env before anything reads process.env. Without this the watcher
 // runs fine but silently never sends: GitHub Actions injects secrets as real
@@ -15,6 +15,8 @@ import "../lib/config.js";
 import { fetchAll } from "../lib/djt/sources.js";
 import { scorePost, marketSession, BAND_MEDIUM } from "../lib/djt/impact.js";
 import { detectLaunch, confirmMarket } from "../lib/djt/launch.js";
+import { repeatCheck, LOGGED_CHARS } from "../lib/djt/repeat.js";
+import { cadence } from "../lib/djt/cadence.js";
 import * as state from "../lib/djt/state.js";
 import * as notify from "../lib/djt/notify.js";
 
@@ -25,15 +27,23 @@ const VERBOSE = flags.has("--verbose");
 const log = (m) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${m}\n`);
 
 const s = state.load();
+state.recordRun(s, Date.now());
 const bootstrap = state.isBootstrap(s);
 log(`telegram: ${notify.configured() ? "configured" : "NOT configured — alerts will not be delivered"}`);
 
-const { posts, meta, errors, unchanged } = await fetchAll(s.meta);
+// Read the archive back to the last post an earlier run saw, if there is one.
+const isSeen = (post) => !state.isNew(s, post);
+const lastSeen = Math.max(...Object.entries(s.seen).filter(([id]) => id.startsWith("ts_")).map(([, ts]) => ts));
+const { posts, meta, errors, unchanged, complete } = await fetchAll(s.meta, lastSeen > 0 ? { isSeen } : {});
 s.meta = meta;
 
 for (const e of errors) log(`⚠ ${e}`);
+const oldest = Math.min(...posts.filter((p) => p.source === "truth_social").map((p) => p.ts));
+if (!complete && oldest > lastSeen) {
+  log(`⚠ posts are missing: ${((oldest - lastSeen) / 3.6e6).toFixed(1)} h before the oldest one fetched are not covered`);
+}
 if (!posts.length && !errors.length) {
-  log(unchanged ? "no change since last poll (304)" : "no posts returned");
+  log(unchanged ? "the archive has not changed since the last run" : "no posts returned");
 }
 
 // The RSS feeds carry a rolling window that can span weeks. Without an age
@@ -41,7 +51,7 @@ if (!posts.length && !errors.length) {
 // as if they had just happened.
 const MAX_AGE_MS = Number(process.env.DJT_MAX_AGE_H || 48) * 3.6e6;
 
-const unseen = posts.filter((p) => state.isNew(s, p));
+const unseen = posts.filter((p) => !isSeen(p));
 const fresh = unseen.filter((p) => Date.now() - p.ts <= MAX_AGE_MS);
 const stale = unseen.length - fresh.length;
 log(
@@ -62,17 +72,20 @@ if (bootstrap) {
   process.exit(0);
 }
 
-const recentTexts = s.recentTexts || [];
-const alerts = [];
-let sent = 0;
-let sentLaunches = 0;
-const retry = [];
-
+const recentTexts = [...(s.recentTexts || [])];
 const launches = [];
+const alerts = [];
 
-for (const post of fresh) {
+const logged = (a) => ({ ts: a.post.ts, text: a.post.text.slice(0, LOGGED_CHARS) });
+const isRepeat = repeatCheck([...s.alerts, ...s.held.map(logged)]);
+const start = (post) => post.text.replace(/\s+/g, " ").slice(0, 90);
+
+// Oldest first. Runs can be hours apart, so a post and its repost often arrive
+// together, and the later one has to be compared with the earlier one.
+for (const post of [...fresh].reverse()) {
   const scored = scorePost(post, { recentTexts });
-  const session = marketSession(post.ts);
+  const found = { post, session: post.dateOnly ? null : marketSession(post.ts), detectedAt: Date.now() };
+  recentTexts.unshift(post.text);
 
   // A contract address or launchpad link in a presidential post is
   // categorically alert-worthy — it bypasses the scoring bands entirely, since
@@ -80,94 +93,92 @@ for (const post of fresh) {
   const launch = detectLaunch(post.text);
   if (launch.found) {
     log(`  [LAUNCH] ${launch.confidence} — ${launch.reasons.join(" | ")}`);
-    launches.push({ post, launch, session });
+    if (isRepeat(post)) log(`  already alerted on this: ${start(post)}`);
+    else launches.push({ ...found, launch });
     continue;
   }
 
   if (VERBOSE || scored.score >= BAND_MEDIUM) {
-    log(`  [${String(scored.score).padStart(3)}] ${scored.band.padEnd(6)} ${post.sourceLabel} — ${post.text.replace(/\s+/g, " ").slice(0, 90)}`);
+    log(`  [${String(scored.score).padStart(3)}] ${scored.band.padEnd(6)} ${post.sourceLabel} — ${start(post)}`);
   }
-  if (scored.score >= BAND_MEDIUM) alerts.push({ post, scored, session });
+  if (scored.score < BAND_MEDIUM) continue;
+  if (isRepeat(post)) log(`  already alerted on this: ${start(post)}`);
+  else alerts.push({ ...found, scored });
 }
 
-// Launches go out first and on their own path.
-for (const l of launches) {
-  // Best-effort market confirmation; never blocks or gates the alert.
-  l.market = l.launch.addresses.length
-    ? await confirmMarket(l.launch.addresses[0]).catch(() => ({ live: false }))
-    : { live: false };
+/** The log entry for an alert, once it has been delivered or given up on. */
+const entry = ({ post, session, detectedAt, launch, market, scored }, sent) => ({
+  id: post.id, ts: post.ts, source: post.source, sourceLabel: post.sourceLabel, url: post.url,
+  text: post.text.slice(0, LOGGED_CHARS), session, dateOnly: post.dateOnly, detectedAt, sent,
+  ...(launch
+    ? {
+        score: 100, band: "high", kind: "launch",
+        launch: { confidence: launch.confidence, addresses: launch.addresses, cashtags: launch.cashtags },
+        market, why: launch.reasons,
+        components: {}, named: [], bullish: [], bearish: [], mechanisms: [], direction: "n/a",
+      }
+    : {
+        score: scored.score, band: scored.band, components: scored.components, named: scored.named,
+        bullish: scored.bullish, bearish: scored.bearish, mechanisms: scored.mechanisms,
+        direction: scored.direction, why: scored.why,
+      }),
+});
 
+// Launches first, then in the order he posted, starting with whatever the last
+// run could not deliver. Held alerts are kept whole in the state: the post may
+// have dropped out of the part of the archive this run read, and scoring it a
+// second time would count it as a repeat of itself.
+const queue = [...s.held, ...launches, ...alerts]
+  .sort((a, b) => Boolean(b.launch) - Boolean(a.launch) || a.post.ts - b.post.ts);
+const held = [];
+let sent = 0;
+let failures = 0;
+
+for (const a of queue) {
+  if (a.launch) {
+    // Best-effort market confirmation; never blocks or gates the alert.
+    a.market = a.launch.addresses.length
+      ? await confirmMarket(a.launch.addresses[0]).catch(() => ({ live: false }))
+      : { live: false };
+  }
   if (DRY) {
-    process.stdout.write(`\n--- would send (LAUNCH) ---\n${notify.formatLaunchAlert(l)}\n`);
+    process.stdout.write(`\n--- would send ---\n${a.launch ? notify.formatLaunchAlert(a) : notify.formatAlert(a)}\n`);
     continue;
   }
-  const r = await notify.sendLaunchAlert(l);
-  if (r.sent) sentLaunches++;
-  else {
-    log(`⚠ launch send failed: ${r.reason}`);
-    if (r.retryable) retry.push(l.post.id);
-  }
-  state.recordAlert(s, {
-    id: l.post.id, ts: l.post.ts, source: l.post.source, sourceLabel: l.post.sourceLabel,
-    url: l.post.url, text: l.post.text.slice(0, 600), session: l.session,
-    score: 100, band: "high", kind: "launch",
-    launch: { confidence: l.launch.confidence, addresses: l.launch.addresses, cashtags: l.launch.cashtags },
-    market: l.market, why: l.launch.reasons,
-    components: {}, named: [], bullish: [], bearish: [], mechanisms: [], direction: "n/a",
-  });
-}
 
-// Oldest first, so a burst arrives in the order he actually posted it.
-alerts.reverse();
-
-for (const a of alerts) {
-  if (DRY) {
-    process.stdout.write(`\n--- would send ---\n${notify.formatAlert(a)}\n`);
-    continue;
-  }
-  const r = await notify.sendAlert(a);
+  // Three failures mean Telegram is down. Waiting for a timeout on each of the
+  // others could use up the whole run.
+  const r = failures < 3
+    ? await (a.launch ? notify.sendLaunchAlert(a) : notify.sendAlert(a))
+    : { sent: false, reason: "not tried, Telegram is down", retryable: true };
   if (r.sent) sent++;
-  else {
-    log(`⚠ send failed: ${r.reason}`);
-    // A transient Telegram failure must not cost us the alert. Leaving the id
-    // unseen means the next cycle retries it; the 48h staleness guard bounds
-    // how long that can go on, so a sustained outage cannot loop forever.
-    if (r.retryable) retry.push(a.post.id);
+  else log(`⚠ send failed: ${r.reason}`);
+  if (r.retryable) {
+    failures++;
+    // A brief outage must not cost us the alert, and a long one must not leave
+    // it waiting for ever.
+    if (Date.now() - a.post.ts <= MAX_AGE_MS) { held.push(a); continue; }
   }
-
-  state.recordAlert(s, {
-    id: a.post.id,
-    ts: a.post.ts,
-    source: a.post.source,
-    sourceLabel: a.post.sourceLabel,
-    url: a.post.url,
-    text: a.post.text.slice(0, 600),
-    session: a.session,
-    score: a.scored.score,
-    band: a.scored.band,
-    components: a.scored.components,
-    named: a.scored.named,
-    bullish: a.scored.bullish,
-    bearish: a.scored.bearish,
-    mechanisms: a.scored.mechanisms,
-    direction: a.scored.direction,
-    why: a.scored.why,
-  });
+  state.recordAlert(s, entry(a, r.sent));
 }
 
-log(`${launches.length} launch · ${alerts.length} alert-worthy · ${DRY ? "0 sent (dry run)" : `${sent + sentLaunches} sent`}`);
+log(
+  `${launches.length} launch · ${alerts.length} alert-worthy · ${DRY ? "0 sent (dry run)" : `${sent} sent`}` +
+  `${held.length ? ` · ${held.length} held for the next run` : ""}`
+);
 
 if (!DRY) {
   state.markSeen(s, posts);
-  for (const id of retry) delete s.seen[id]; // re-offer on the next cycle
-  if (retry.length) log(`${retry.length} alert(s) held for retry`);
-  s.recentTexts = [...fresh.map((p) => p.text), ...recentTexts].filter(Boolean).slice(0, 60);
+  s.held = held;
+  s.recentTexts = recentTexts.filter(Boolean).slice(0, 60);
   s.lastRun = Date.now();
   s.stats = {
     lastFetched: posts.length,
     lastNew: fresh.length,
     lastAlerts: alerts.length,
     lastLaunches: launches.length,
+    held: held.length,
+    cadence: cadence(s.runs),
     errors,
     telegram: notify.configured() ? "configured" : "not configured",
   };

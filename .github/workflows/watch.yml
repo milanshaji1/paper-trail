@@ -1,22 +1,27 @@
 name: Watch
 
-# The 24/7 half of the system. Runs whether or not the Mac is awake, which is
-# the whole point — most of the posts worth catching land overnight AEST.
+# Runs whether or not the Mac is awake, which is the whole point: most of the
+# posts worth catching land overnight AEST.
 #
 # One workflow rather than two so the watchers cannot race each other pushing
-# the shared state branch.
+# the shared branches.
 #
-# Latency note: GitHub's scheduled runs are best-effort and queue under load, so
-# real-world delay is 5-20 minutes. This is a "what did he just say and what
-# does it hit" tool, not an execution edge.
+# The schedule asks for a run every 5 minutes. GitHub drops most of them when it
+# is busy, so the real gap is hours: `node scripts/watch-cadence.js` prints it.
+# Treat the alerts as a digest of what he said, not as a trading signal. The
+# minutes stay clear of the start of the hour, when GitHub says it is busiest.
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3-58/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Score and log, but send no Telegram messages"
+        type: boolean
+        default: false
+      force_radar:
+        description: "Run the radar even if it ran in the last 14 minutes"
         type: boolean
         default: false
 
@@ -38,57 +43,35 @@ jobs:
       DJT_STATE_DIR: ${{ github.workspace }}/state
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
 
       # State lives on an orphan `djt-data` branch. Absent on the very first
-      # run, which is fine — the watchers bootstrap themselves.
+      # run, which is fine: the watchers bootstrap themselves. If it is there
+      # and cannot be read, this fails and nothing is saved over it.
       - name: Restore state
-        run: |
-          mkdir -p state
-          if git ls-remote --exit-code --heads origin djt-data >/dev/null 2>&1; then
-            git fetch --depth=1 origin djt-data
-            git --work-tree=state checkout FETCH_HEAD -- . 2>/dev/null || true
-            echo "restored $(ls -1 state | wc -l) state file(s)"
-          else
-            echo "no djt-data branch yet — first run"
-          fi
+        id: restore
+        run: bash scripts/restore-state.sh
 
       - name: Trump posts and presidential actions
         run: node scripts/djt-watch.js $DRY
         env:
           DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
 
-      # Every 15 min rather than every 5: the safety providers are free services
-      # and we are a guest on them.
+      # Runs even if the step above failed: one watcher's outage is not the other's.
       - name: Memecoin radar
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        run: if bash scripts/radar-due.sh; then node scripts/meme-watch.js $DRY; fi
         env:
           DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          MIN=$(date -u +%-M)
-          if [ "$MANUAL" = "true" ] || [ "$(( MIN % 15 ))" -lt 5 ]; then
-            node scripts/meme-watch.js $DRY
-          else
-            echo "skipping — memecoin radar runs on the quarter hour (minute $MIN)"
-          fi
+          FORCE_RADAR: ${{ inputs.force_radar }}
 
-      # Force-push an orphan branch: history stays at exactly one commit, so
-      # 288 runs a day don't bloat the repo. The JSON is cumulative anyway.
-      - name: Publish state
-        if: ${{ !inputs.dry_run }}
-        run: |
-          cd state
-          [ -n "$(ls -A .)" ] || { echo "no state to publish"; exit 0; }
-          git init -q -b djt-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push -q --force \
-            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
-            djt-data
-          echo "published to djt-data"
+      # Saves what worked even if a watcher failed, or alerts that went out would
+      # be sent again. Not after a failed restore, which would replace the record
+      # with an empty one, or when the run was stopped part of the way through.
+      - name: Save state
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && !inputs.dry_run }}
+        run: node scripts/publish-state.js

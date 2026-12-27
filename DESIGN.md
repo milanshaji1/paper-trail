@@ -20,7 +20,7 @@ OKLCH-equivalent hexes as shipped. Restrained: tinted neutrals carry the surface
 | `--surface-2` / `--surface-hi` | `#1b1723` / `#221d2b` | nested surfaces, hover |
 | `--line` / `--line-soft` | `#2c2634` / `#211b28` | borders |
 | `--text` | `#f3ede4` | warm paper-white body |
-| `--text-dim` / `--text-faint` | `#a79d92` / `#6f665f` | secondary / tertiary |
+| `--text-dim` / `--text-faint` | `#a79d92` / `#8a8078` | secondary / tertiary; at least 4.5:1 wherever they are used |
 | `--amber` | `#ffb23e` | **the signal color** — brand, active nav, focus ring, pulse trace, entry zones |
 | `--up` / `--down` | `#4ec99a` / `#f0616d` | semantic only: price up / down |
 
@@ -46,11 +46,11 @@ Responsive: 1150px → sidebar collapses to a 64px icon rail; 980px → columns 
 
 ## Signature
 
-The **oscilloscope hero**: an amber trace of the S&P's real path, drawn on load with a `stroke-dasharray` sweep, with the readout overlaid and a dashed baseline. Everything around it stays quiet, so this is where the boldness is spent.
+The **oscilloscope hero**: an amber trace of the S&P's last 44 closes, revealed from left to right on load. On a wide screen it runs behind the readout, dimmed there, and on a phone it sits below. Everything around it stays quiet, so this is where the boldness is spent.
 
 ## Motion
 
-Sparse and functional. Tape marquee (60s linear, pauses on hover), connection dot pulse, the hero's one-time trace draw, 0.14s hover transitions, modal entrance. `@media (prefers-reduced-motion: reduce)` disables tape + pulse.
+Sparse and functional. Tape marquee (60s linear, pauses on hover), connection dot pulse, the hero's one-time sweep, 0.14s hover transitions, modal entrance. `@media (prefers-reduced-motion: reduce)` disables the tape, the pulse and the sweep.
 
 ## Components
 

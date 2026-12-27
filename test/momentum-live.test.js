@@ -157,3 +157,47 @@ test("summary exposes the strategy label and holdings for the UI", () => {
   assert.equal(s.positions.length, 3);
   assert.ok("nextRebalanceAt" in s);
 });
+
+// ---------- enough of the market to rank ----------
+test("a rebalance is refused when far fewer stocks could be ranked than last time", () => {
+  const e = engine({ topN: 3 });
+  e.rebalance(ranked(1500), 1);
+  const held = e.state.positions.map((p) => p.symbol);
+  assert.equal(e.rebalance(ranked(132, 5000), 1 + 28 * DAY), false);
+  assert.deepEqual(e.state.positions.map((p) => p.symbol), held);
+  assert.equal(e.isDue(1 + 28 * DAY), true, "still due, so it is tried again");
+});
+
+test("a new book waits until the minimum number of stocks can be ranked", () => {
+  const e = engine({ topN: 3, minRanked: 1000 });
+  assert.equal(e.rebalance(ranked(133), 1), false);
+  assert.equal(e.state.positions.length, 0);
+  assert.equal(e.rebalance(ranked(1000), 2), true);
+});
+
+test("trades made under the old rules and the new ones are kept apart", () => {
+  const file = tmpFile();
+  const held = { symbol: "OLD", name: "Old", qty: 500, entryPrice: 100, lastPrice: 100, cost: 50_000, openedAt: 1 };
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1, strategy: "12-1 momentum", createdAt: 1, startingCash: 100_000, cash: 40_000, topN: 2, rebalanceDays: 28,
+    positions: [held], closed: [], trims: [], equityHistory: [], lastRebalanceAt: 1, rebalances: 1,
+  }));
+  const e = new MomentumEngine({ file, topN: 2 });
+  e.rebalance([{ symbol: "AAA", price: 10, momentum: 50 }, { symbol: "BBB", price: 20, momentum: 40 }], 40 * 864e5);
+  assert.deepEqual(e.state.positions.map((p) => p.rules), [2, 2]);
+  const { version, history } = e.summary().rules;
+  assert.equal(version, 2);
+  assert.deepEqual(history.map((r) => [r.version, r.trades]), [[1, 1], [2, 0]], "OLD was bought under version 1");
+  assert.ok(Math.abs(history[0].returnPct + 10) < 1e-9);
+});
+
+test("the book is compared with holding SPY since it began", () => {
+  const e = engine();
+  assert.equal(e.summary().benchmark, null);
+  e.mark({ SPY: 100 }, DAY);
+  e.mark({ SPY: { price: 110 } }, 2 * DAY);
+  assert.ok(Math.abs(e.summary().benchmark.returnPct - 10) < 1e-9);
+  assert.equal(e.summary().benchmark.since, DAY);
+  e.reset();
+  assert.equal(e.summary().benchmark, null);
+});

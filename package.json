@@ -1,16 +1,20 @@
 {
   "name": "paper-trail-dashboard",
-  "version": "1.0.0",
-  "description": "Auto-updating dashboard tracking stocks, S&P 500, indices, crypto, movers, opportunity signals and market news.",
+  "version": "1.1.0",
+  "description": "Rates US stocks and crypto from 1 to 5, then backtests and paper-trades its own ratings against an index fund.",
+  "license": "MIT",
+  "private": true,
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "backtest:momentum": "node scripts/backtest-momentum.mjs",
+    "backtest:breakout": "node scripts/backtest-breakout.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
     "express": "^4.19.2"
