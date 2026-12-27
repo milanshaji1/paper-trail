@@ -102,7 +102,9 @@ async function stop() {
     chrome.kill();
     await once(chrome, "exit");
   }
-  if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // Chrome's helpers can still write here just after Chrome has gone. On Node 22, rmSync lists
+  // a folder only once, so its retries would never remove what they add.
+  if (profile) await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 const skip = await start().then(() => false, (err) => err.message);

@@ -9,8 +9,10 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "papertrail-state-"));
 process.env.DJT_STATE_DIR = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-for (const watcher of ["djt", "meme"]) {
-  const state = await import(`../lib/${watcher}/state.js`);
+// Loaded before the first test: Node 22 runs after() while a later import is still loading.
+const watchers = { djt: await import("../lib/djt/state.js"), meme: await import("../lib/meme/state.js") };
+
+for (const [watcher, state] of Object.entries(watchers)) {
   const file = path.join(dir, `${watcher}-state.json`);
 
   test(`${watcher}: a missing state file is a fresh start, a damaged one is an error`, () => {
