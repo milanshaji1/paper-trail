@@ -40,10 +40,10 @@ test("results under different rules are shown apart", () => {
   assert.doesNotMatch(results(history.slice(0, 1)), /return/, "one version has nothing to be kept apart from");
 });
 
-test("the autopilot's published backtest is told in one sentence each for the test and its result", () => {
+test("the autopilot's published backtest says what was tested, the result, and that it outranks the quick check", () => {
   const study = { risk: "high", from: "2025-10-15", to: "2026-12-24", stocks: 1486, groups: 200, beatSpy: 40, medianPct: -0.79, spyPct: 11.06 };
   assert.equal(text(autopilotStudyNote(study)),
-    "Full test at high risk, 2025-10-15 to 2026-12-24: 1,486 stocks dealt at random into 200 groups. The middle group returned -0.79% and SPY returned +11.06%. 40 of the 200 groups beat SPY.");
+    "Full test at high risk, 2025-10-15 to 2026-12-24: 1,486 stocks dealt at random into 200 groups. The middle group returned -0.79% and SPY returned +11.06%. 40 of the 200 groups beat SPY. Go by this result: the quick check uses far fewer stocks, and luck can put it on either side of SPY.");
   for (const missing of [null, undefined]) assert.equal(autopilotStudyNote(missing), "");
 });
 

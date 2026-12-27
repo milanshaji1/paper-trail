@@ -29,6 +29,21 @@ inChrome("the index line at the top reaches its newest price", async (t) => {
   }), true);
 });
 
+inChrome("the index line does not run through the figures beside it", async () => {
+  await openPage(390, 740);
+  const gap = await inPage(() => document.querySelector("#pulse svg").getBoundingClientRect().top - document.querySelector("#breadth").getBoundingClientRect().bottom);
+  assert.ok(gap >= 0, `on a phone the line starts ${Math.round(-gap)}px above the end of the figures`);
+
+  await openPage();
+  const { mask, end } = await inPage(() => {
+    const scope = document.querySelector("#pulse").getBoundingClientRect(), text = document.createRange();
+    text.selectNodeContents(document.querySelector(".hero-readout"));
+    return { mask: getComputedStyle(document.querySelector("#pulse svg")).maskImage, end: text.getBoundingClientRect().right - scope.left };
+  });
+  const dimmed = Number(mask.match(/rgba\(0, 0, 0, 0\.\d+\) (\d+)px/)?.[1]);
+  assert.ok(dimmed >= end, `on a wide screen the line is dimmed for ${dimmed}px and the figures take ${Math.round(end)}px`);
+});
+
 inChrome("the rows of index cards do not touch the panel under them", async () => {
   await openPage();
   const gap = await inPage(() => document.querySelector("#opportunities").getBoundingClientRect().top - document.querySelector("#indices-strip").getBoundingClientRect().bottom);

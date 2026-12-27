@@ -53,7 +53,7 @@ export function radarNotes({ rules, byRules, excluded }) {
 // The published backtests (docs/results), which cover far more stocks than the
 // quick one that the page can run.
 export const autopilotStudyNote = (s) => (s
-  ? `<p class="paper-note">Full test at ${escHtml(s.risk)} risk, ${escHtml(s.from)} to ${escHtml(s.to)}: ${fmtNum(s.stocks, 0)} stocks dealt at random into ${num(s.groups)} groups. The middle group returned ${fmtPct(s.medianPct)} and SPY returned ${fmtPct(s.spyPct)}. ${num(s.beatSpy)} of the ${num(s.groups)} groups beat SPY.</p>`
+  ? `<p class="paper-note">Full test at ${escHtml(s.risk)} risk, ${escHtml(s.from)} to ${escHtml(s.to)}: ${fmtNum(s.stocks, 0)} stocks dealt at random into ${num(s.groups)} groups. The middle group returned ${fmtPct(s.medianPct)} and SPY returned ${fmtPct(s.spyPct)}. ${num(s.beatSpy)} of the ${num(s.groups)} groups beat SPY. Go by this result: the quick check uses far fewer stocks, and luck can put it on either side of SPY.</p>`
   : "");
 
 export const momentumStudyNote = (s) => (s

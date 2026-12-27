@@ -183,7 +183,8 @@ select:focus { outline: none; border-color: var(--amber-line); }
 .hero-price { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; letter-spacing: -0.01em; }
 .hero-change { font-family: var(--mono); font-size: 16px; font-weight: 500; }
 .hero-scope { position: absolute; inset: 0; z-index: 1; }
-.hero-scope svg { width: 100%; height: 100%; display: block; }
+/* Dim where it passes behind the figures. */
+.hero-scope svg { width: 100%; height: 100%; display: block; mask-image: linear-gradient(90deg, rgba(0,0,0,0.2) 460px, #000 620px); }
 .hero-scope .sweep { animation: sweep 1.3s ease-out; }
 @keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 
@@ -493,8 +494,11 @@ td.paper-why { font-family: var(--sans); font-size: 11px; color: var(--text-dim)
   .sidebar .nav-item { justify-content: flex-start; padding: 10px 12px; }
   .menu-toggle { display: grid; }
   .content { padding: 18px 16px 40px; }
-  .hero-readout { max-width: 100%; }
+  .hero { flex-direction: column; }
+  .hero-readout { max-width: 100%; padding-bottom: 6px; }
   .hero-price { font-size: 36px; }
+  .hero-scope { position: static; height: 120px; }
+  .hero-scope svg { mask-image: none; }
   .search kbd, .refresh-btn span { display: none; }
 }
 @media (max-width: 340px) { .topbar-right { gap: 4px; } }

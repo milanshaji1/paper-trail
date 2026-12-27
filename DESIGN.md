@@ -46,11 +46,11 @@ Responsive: 1150px → sidebar collapses to a 64px icon rail; 980px → columns 
 
 ## Signature
 
-The **oscilloscope hero**: an amber trace of the S&P's real path, drawn on load with a `stroke-dasharray` sweep, with the readout overlaid and a dashed baseline. Everything around it stays quiet, so this is where the boldness is spent.
+The **oscilloscope hero**: an amber trace of the S&P's last 44 closes, revealed from left to right on load. On a wide screen it runs behind the readout, dimmed there, and on a phone it sits below. Everything around it stays quiet, so this is where the boldness is spent.
 
 ## Motion
 
-Sparse and functional. Tape marquee (60s linear, pauses on hover), connection dot pulse, the hero's one-time trace draw, 0.14s hover transitions, modal entrance. `@media (prefers-reduced-motion: reduce)` disables tape + pulse.
+Sparse and functional. Tape marquee (60s linear, pauses on hover), connection dot pulse, the hero's one-time sweep, 0.14s hover transitions, modal entrance. `@media (prefers-reduced-motion: reduce)` disables the tape, the pulse and the sweep.
 
 ## Components
 
