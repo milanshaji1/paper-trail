@@ -25,6 +25,10 @@ I dealt 1,486 stocks at random into 200 groups and ran the rules on each group, 
 | Low | -0.8% | 7.0% | 5 of 200 | -1.2% |
 | SPY, bought and held | +11.1% | 11.6% | | |
 
+The app moves its stop price up behind the 50-day average. At high risk I also tried a looser stop
+and one that never moves. They beat SPY in 40 and 51 of the 200 groups, with medians of 0.0% and
++1.4%, which is still well short of the index.
+
 The momentum book holds the 15 stocks that rose most over the past year, not counting the last
 month, and picks again every four weeks. These results run from 26 January 2018 to
 18 December 2026.
