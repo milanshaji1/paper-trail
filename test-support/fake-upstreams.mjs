@@ -33,9 +33,11 @@ export const world = {
   calls: [],              // every upstream request, newest last
 };
 
-// The app pauses between requests to be polite to real services. Skip that here.
+// The app pauses between requests to be polite to real services. Skip that here, but
+// not in Node's own code: fetch counts its connection timeout in short timers.
 const realTimeout = globalThis.setTimeout;
-globalThis.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms < 2000 ? 0 : ms, ...args);
+const askedByNode = () => new Error().stack.split("\n")[3]?.includes("node:internal");
+globalThis.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms < 2000 && !askedByNode() ? 0 : ms, ...args);
 
 // Tests that depend on the time of day set the clock; null gives the real one back.
 export function setClock(t) {
